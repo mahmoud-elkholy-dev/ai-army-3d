@@ -273,6 +273,9 @@ th { color: var(--muted); font-size: 12px; }
   .brand, .sidebar-footer { display: none; }
   .nav-btn { width: auto; white-space: nowrap; }
   .kanban { grid-template-columns: repeat(2, 1fr); }
+  /* nothing above the room: nav row sits below the controls on phones */
+  main.content { order: 1; }
+  .sidebar { order: 2; border-bottom: 0; border-top: 1px solid var(--border); }
 }
 
 /* ---- 3D command room: taller stage, live channel pill, spoken caption ---- */
@@ -429,4 +432,49 @@ th { color: var(--muted); font-size: 12px; }
 .controls-card { margin-bottom: 16px; }
 @media (max-width: 520px) {
   .controls-card .chat-box { max-height: 140px; }
+}
+
+/* ---- The room is the screen: full bleed at the top, controls under it ---- */
+.room-full { margin: -20px -20px 14px; }
+.room-full .army3d-stage {
+  height: calc(100vh - 56px);
+  min-height: 420px;
+  border-radius: 0;
+  border-left: 0;
+  border-right: 0;
+  border-top: 0;
+}
+.room-full + .card { margin-top: 0; }
+@media (max-width: 860px) {
+  .room-full { margin: -12px -12px 12px; }
+  .room-full .army3d-stage { height: calc(100svh - 56px); min-height: 360px; }
+}
+
+/* ---- Thin halls bar on top, room fills the screen, info compact beneath ---- */
+.halls-bar { margin: -20px -20px 10px; padding: 6px 10px; background: var(--panel, #0e1620);
+  border-bottom: 1px solid var(--border); position: relative; z-index: 5; }
+.halls-bar .row { margin: 0; gap: 6px; flex-wrap: nowrap; overflow-x: auto; }
+.halls-bar .row .btn { padding: 4px 10px; font-size: 12px; }
+.chan-strip { display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 8px 10px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px;
+  background: rgba(255,255,255,.02); }
+.cs-item { display: flex; align-items: baseline; gap: 5px; }
+.cs-item b { font-size: 15px; color: var(--text, #e6edf3); }
+.cs-item em { font-size: 11px; color: var(--muted); font-style: normal; }
+.cs-meta { font-size: 11px; color: var(--muted); margin-inline-start: auto; }
+@media (max-width: 860px) {
+  .halls-bar { margin: -12px -12px 10px; padding: 6px 8px; }
+  .room-full { margin: -10px -12px 10px; }
+  .room-full .army3d-stage { height: calc(100svh - 118px); }
+}
+
+/* the compact strip under the room carries the figures: no duplicate pill over the room */
+#army3dLive { display: none; }
+@media (max-width: 860px) {
+  /* nothing above the room but the halls bar */
+  .topbar { padding: 4px 8px; min-height: 0; }
+  .topbar-left .pill { display: none; }
+  .topbar-right .btn.ghost { display: none; }
+  .topbar-right .btn { padding: 4px 10px; font-size: 12px; }
+  .room-full .army3d-stage { height: calc(100svh - 112px); min-height: 340px; }
 }
