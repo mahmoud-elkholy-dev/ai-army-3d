@@ -9,6 +9,7 @@ consent is needed:
 Every successful poll is stored as a snapshot in SQLite so the screen can show
 real growth over time instead of a single frozen number.
 """
+import json
 import os
 import re
 import threading
@@ -198,28 +199,117 @@ def _history_points(history, limit=48):
     ]
 
 
-def _stale_payload(reason):
-    """Last known numbers when YouTube cannot be reached."""
+INGEST_STALE_HOURS = float(os.getenv("YT_INGEST_STALE_HOURS", "2"))
+
+
+def _stored_feed():
+    """The newest feed pushed through the ingest endpoint, if any."""
+    row = db.get_channel_feed()
+    if not row:
+        return None
+    try:
+        data = json.loads(row["payload"])
+    except (TypeError, ValueError):
+        return None
+    if isinstance(data, dict):
+        data["_stored_at"] = row.get("updated_at")
+        return data
+    return None
+
+
+def _stored_payload(reason=None):
+    """Last known numbers: the newest stored snapshot plus the pushed feed.
+
+    The live server cannot reach YouTube (it answers 403 to datacenter IPs), so
+    an outside agent pushes snapshots in and the screen reads them from here.
+    """
     latest = db.latest_channel_snapshot()
     history = db.channel_history(hours=24 * 7)
-    return {
-        "channel": {"id": CHANNEL_ID, "title": "The Returning Almanac", "handle": None, "url": CHANNEL_URL,
-                    "joined": "", "country": ""},
-        "live": {
-            "subscribers": int(latest["subscribers"]) if latest else None,
-            "views": int(latest["views"]) if latest else None,
-            "videos": int(latest["videos"]) if latest else None,
-        },
-        "deltas": _deltas(history, {"subscribers": int(latest["subscribers"]) if latest else None,
-                                    "views": int(latest["views"]) if latest else None,
-                                    "videos": int(latest["videos"]) if latest else None}),
-        "recent": [],
-        "history": _history_points(history),
-        "updated_at": latest["ts"] if latest else None,
-        "stale": True,
-        "error": reason,
-        "source": "youtube-public",
+    feed = _stored_feed() or {}
+    live = {
+        "subscribers": int(latest["subscribers"]) if latest else None,
+        "views": int(latest["views"]) if latest else None,
+        "videos": int(latest["videos"]) if latest else None,
     }
+    channel = {"id": CHANNEL_ID, "title": "The Returning Almanac", "handle": None, "url": CHANNEL_URL,
+               "joined": "", "country": ""}
+    for key, value in (feed.get("channel") or {}).items():
+        if key in channel and value not in (None, ""):
+            channel[key] = value
+    updated_at = (latest or {}).get("ts") or feed.get("_stored_at")
+    age_hours = None
+    if updated_at:
+        try:
+            age_hours = (datetime.now(timezone.utc) - _parse_ts(updated_at)).total_seconds() / 3600.0
+        except Exception:
+            age_hours = None
+    return {
+        "channel": channel,
+        "live": live,
+        "raw": {},
+        "deltas": _deltas(history, live),
+        "recent": feed.get("recent") or [],
+        "history": _history_points(history),
+        "updated_at": updated_at,
+        "age_hours": None if age_hours is None else round(age_hours, 2),
+        "stale": age_hours is None or age_hours > INGEST_STALE_HOURS,
+        "error": reason,
+        "source": "ingest" if feed else "stored",
+    }
+
+
+def ingest_snapshot(payload):
+    """Store a snapshot pushed from outside, then serve it as the channel payload."""
+    payload = payload or {}
+    live = {}
+    for key in ("subscribers", "views", "videos"):
+        value = payload.get(key)
+        if value is None:
+            live[key] = None
+            continue
+        try:
+            live[key] = max(0, int(value))
+        except (TypeError, ValueError):
+            raise ValueError(f"{key} must be a whole number")
+    recent_in = payload.get("recent") or []
+    if all(v is None for v in live.values()) and not recent_in:
+        raise ValueError("snapshot needs subscribers, views, videos or recent uploads")
+    now = datetime.now(timezone.utc)
+    recent = []
+    for item in recent_in[:20]:
+        if not isinstance(item, dict) or not item.get("id"):
+            continue
+        views = item.get("views")
+        try:
+            views = None if views is None else max(0, int(views))
+        except (TypeError, ValueError):
+            views = None
+        published = str(item.get("published") or "")
+        age_hours = item.get("age_hours")
+        if age_hours is None and published:
+            try:
+                dt = datetime.fromisoformat(published.replace("Z", "+00:00"))
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                age_hours = round((now - dt).total_seconds() / 3600.0, 1)
+            except ValueError:
+                age_hours = None
+        recent.append({
+            "id": str(item["id"]),
+            "title": str(item.get("title") or ""),
+            "url": item.get("url") or f"https://www.youtube.com/shorts/{item['id']}",
+            "published": published,
+            "views": views,
+            "views_known": views is not None,
+            "age_hours": age_hours,
+        })
+    db.record_channel_snapshot(live["subscribers"], live["views"], live["videos"], min_gap_minutes=1)
+    db.save_channel_feed(json.dumps({"channel": payload.get("channel") or {}, "recent": recent}))
+    fresh = _stored_payload(None)
+    with _lock:
+        _cache["payload"] = fresh
+        _cache["fetched_at"] = time.time()
+    return fresh
 
 
 def build_payload():
@@ -256,7 +346,7 @@ def get_channel_stats(force=False):
     try:
         payload = build_payload()
     except Exception as exc:  # network block, layout change, offline
-        payload = _stale_payload(f"{type(exc).__name__}: {exc}")
+        payload = _stored_payload(f"{type(exc).__name__}: {exc}")
     with _lock:
         _cache["payload"] = payload
         _cache["fetched_at"] = now
