@@ -3,7 +3,7 @@ import os
 import re
 from typing import Optional
 
-from app import channel, db, memory
+from app import channel as channel_telemetry, db, memory
 from app.llm import chat as llm_chat, estimate_cost_usd
 
 HANDOFF_RE = re.compile(r"HANDOFF:\s*@?([\w\-]+)\s*\|\s*(.+)", re.IGNORECASE)
@@ -107,7 +107,7 @@ async def run_turn(
     if ctx:
         parts.append(ctx)
     try:
-        brief = channel.agent_brief()
+        brief = channel_telemetry.agent_brief()
         if brief:
             parts.append(brief)
     except Exception:
