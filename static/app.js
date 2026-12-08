@@ -509,10 +509,69 @@ function fmtNum(n) {
   return (n === null || n === undefined) ? '—' : Number(n).toLocaleString('en-US');
 }
 
+const LRI = '\u2066', PDI = '\u2069';
+
+function renderChannelPanel(data) {
+  const live = data.live || {};
+  const an = data.analytics || null;
+  const ch = data.channel || {};
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('cpTitle', ch.title || 'The Returning Almanac');
+  set('cpSubs', LRI + fmtNum(live.subscribers) + PDI);
+  set('cpViews', LRI + fmtNum(live.views) + PDI);
+  set('cpVideos', LRI + fmtNum(live.videos) + PDI);
+  const badge = document.getElementById('cpBadge');
+  if (badge) {
+    badge.classList.toggle('stale', !!data.stale);
+    const t = document.getElementById('cpBadgeText');
+    if (t) t.textContent = data.stale ? 'OFFLINE' : 'LIVE';
+  }
+  const d24 = data.deltas && data.deltas.h24;
+  const growth = (d24 && d24.views !== null && d24.views !== undefined) ? ' · +' + fmtNum(d24.views) + ' views / 24h' : '';
+  let stamp = '—';
+  if (data.updated_at) {
+    const d = new Date(String(data.updated_at).replace(' ', 'T') + (String(data.updated_at).length <= 19 ? 'Z' : ''));
+    stamp = isNaN(d.getTime()) ? data.updated_at : d.toLocaleString('en-GB', { hour12: false });
+  }
+  set('cpMeta', LRI + 'fetched ' + stamp + growth + PDI + ' · محدث');
+  const lbl = document.getElementById('cpWindowLabel');
+  if (lbl) lbl.textContent = (an && an.range) ? ('آخر ' + an.days + ' يوم · ' + an.range.start + ' → ' + an.range.end) : 'آخر 28 يوم · Last 28 days';
+  const grid = document.getElementById('cpAnalytics');
+  if (grid) {
+    if (!an) {
+      grid.innerHTML = '<div class="cp-cell"><div class="cp-cell-num">—</div><div class="cp-cell-label">التحليلات غير متاحة · analytics unavailable</div></div>';
+    } else {
+      const cells = [
+        ['Views', fmtNum(an.views), ''],
+        ['Watch time', fmtNum(an.watch_minutes) + ' min', an.watch_minutes ? '≈ ' + (an.watch_minutes / 60).toFixed(1) + ' h' : ''],
+        ['Avg view', (an.avg_view_duration_s === null || an.avg_view_duration_s === undefined) ? '—' : an.avg_view_duration_s + 's', an.avg_view_percent ? Math.round(an.avg_view_percent) + '% of video' : ''],
+        ['Subs', (an.subscribers_gained === null || an.subscribers_gained === undefined ? '—' : '+' + fmtNum(an.subscribers_gained)) + (an.subscribers_lost === null || an.subscribers_lost === undefined ? '' : ' / −' + fmtNum(an.subscribers_lost)), 'gained / lost'],
+        ['Likes', fmtNum(an.likes), ''],
+        ['Comments', fmtNum(an.comments), ''],
+        ['Shares', fmtNum(an.shares), '']
+      ];
+      grid.innerHTML = cells.map(c => '<div class="cp-cell"><div class="cp-cell-num">' + LRI + esc(String(c[1])) + PDI +
+        '</div><div class="cp-cell-label">' + esc(c[0]) + (c[2] ? ' · ' + esc(c[2]) : '') + '</div></div>').join('');
+    }
+  }
+  const ups = document.getElementById('cpUploads');
+  if (ups) {
+    const list = (data.recent || []).slice(0, 6);
+    ups.innerHTML = list.length ? list.map(v => {
+      const views = (v.views === null || v.views === undefined) ? 'views n/a' : (fmtNum(v.views) + (Number(v.views) === 1 ? ' view' : ' views'));
+      const age = (v.age_hours === null || v.age_hours === undefined) ? '' : ' · ' + v.age_hours + 'h';
+      return '<a class="cp-up" href="' + esc(v.url || '#') + '" target="_blank" rel="noopener">' +
+        '<span class="cp-up-title">' + esc(v.title || '') + '</span>' +
+        '<span class="cp-up-meta">' + LRI + esc(views + age) + PDI + '</span></a>';
+    }).join('') : '<div class="cp-up-empty">لا توجد رفعات متاحة · no uploads available</div>';
+  }
+}
+
 async function loadChannel(refresh = false) {
   try {
     const data = await api('/api/channel' + (refresh ? '?refresh=true' : ''));
     channelData = data;
+    renderChannelPanel(data);
     if (window.Army3D) window.Army3D.setChannelStats(data);
     const pill = document.getElementById('army3dLive');
     if (pill) {
@@ -524,7 +583,7 @@ async function loadChannel(refresh = false) {
         (data.stale ? 'CHANNEL OFFLINE · ' : 'LIVE · ') + fmtNum(live.subscribers) + ' subs · ' +
         fmtNum(live.views) + ' views · ' + fmtNum(live.videos) + ' videos' + growth + '</span>' +
         (latest ? '<span class="pill-sub">' + esc(latest.title) + ' · ' +
-          (latest.views === null || latest.views === undefined ? 'views n/a' : fmtNum(latest.views) + ' views') + '</span>' : '');
+          (latest.views === null || latest.views === undefined ? 'views n/a' : fmtNum(latest.views) + (Number(latest.views) === 1 ? ' view' : ' views')) + '</span>' : '');
       pill.classList.toggle('stale', !!data.stale);
     }
   } catch (e) {
