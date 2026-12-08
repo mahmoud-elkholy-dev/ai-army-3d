@@ -3,7 +3,7 @@ import os
 import re
 from typing import Optional
 
-from app import db, memory
+from app import channel, db, memory
 from app.llm import chat as llm_chat, estimate_cost_usd
 
 HANDOFF_RE = re.compile(r"HANDOFF:\s*@?([\w\-]+)\s*\|\s*(.+)", re.IGNORECASE)
@@ -106,6 +106,12 @@ async def run_turn(
         )
     if ctx:
         parts.append(ctx)
+    try:
+        brief = channel.agent_brief()
+        if brief:
+            parts.append(brief)
+    except Exception:
+        pass
 
     agent_for_call = dict(agent)
     agent_for_call["system_prompt"] = "\n\n".join(parts)
@@ -163,7 +169,8 @@ async def run_turn(
                 "INSERT INTO usage (agent_id, provider, model, tokens, cost_usd) VALUES (?,?,?,?,?)",
                 (spec["id"], spec_res["provider"], spec_res["model"], spec_res.get("tokens", 0), spec_res.get("cost_usd", 0.0)),
             )
-        handoffs.append({"agent": spec["name"], "task_id": task_id, "reply": spec_res["content"]})
+        handoffs.append({"agent": spec["name"], "agent_id": spec["id"], "from_id": agent["id"],
+                         "task_id": task_id, "reply": spec_res["content"]})
 
     # 5. Optional Cross-Model Peer Verification
     verification = None
