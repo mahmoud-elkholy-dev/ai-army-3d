@@ -478,3 +478,8 @@ th { color: var(--muted); font-size: 12px; }
   .topbar-right .btn { padding: 4px 10px; font-size: 12px; }
   .room-full .army3d-stage { height: calc(100svh - 112px); min-height: 340px; }
 }
+
+/* halls: one scrolling row on phones, never two wrapped rows */
+#hallTabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+#hallTabs::-webkit-scrollbar { display: none; }
+#hallTabs .btn { flex: 0 0 auto; white-space: nowrap; }
