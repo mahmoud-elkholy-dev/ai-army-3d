@@ -47,78 +47,12 @@
     </header>
 
     <main class="content">
-        <!-- Channel wall + controls: above every view -->
-        <div class="card channel-panel" id="channelPanel">
-          <div class="cp-head">
-            <div class="cp-head-text">
-              <div class="cp-kicker">CHANNEL LIVE</div>
-              <div class="cp-title" id="cpTitle">The Returning Almanac</div>
-              <div class="cp-meta" id="cpMeta">—</div>
-            </div>
-            <div class="cp-badge" id="cpBadge"><span class="dot"></span><span id="cpBadgeText">LIVE</span></div>
-          </div>
-          <div class="cp-hero">
-            <div class="cp-stat">
-              <div class="cp-num" id="cpSubs">—</div>
-              <div class="cp-label">مشتركين · Subscribers</div>
-            </div>
-            <div class="cp-stat">
-              <div class="cp-num" id="cpViews">—</div>
-              <div class="cp-label">مشاهدات · Total views</div>
-            </div>
-            <div class="cp-stat">
-              <div class="cp-num" id="cpVideos">—</div>
-              <div class="cp-label">فيديوهات · Videos</div>
-            </div>
-          </div>
-          <div class="cp-section" id="cpWindowLabel">آخر 28 يوم · Last 28 days</div>
-          <div class="cp-grid" id="cpAnalytics"></div>
-          <div class="cp-section">أحدث الرفعات · Latest uploads</div>
-          <div class="cp-uploads" id="cpUploads"></div>
-        </div>
-
-        <div class="card controls-card" id="controlsCard">
-          <h2>🎛️ <span data-i18n="controlsTitle">القاعات والمحادثة</span></h2>
-          <div class="row" id="hallTabs" style="margin-bottom:12px"></div>
-          <div class="roster-wrap">
-            <div class="roster-label" id="rosterLabel">مين يرد؟ · Who answers</div>
-            <div class="roster" id="agentRoster"></div>
-          </div>
-          <div id="chatLog" class="chat-box"></div>
-          <div class="row chat-input-row" style="margin-top:10px">
-            <input id="chatInput" style="flex:1" placeholder="اكتب أمرك للريس… / Message the leader…" onkeydown="if(event.key==='Enter')sendChat()">
-            <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer">
-              <input type="checkbox" id="verifyToggle" style="width:auto">
-              <span data-i18n="verifyLabel">تحقق متقاطع</span>
-            </label>
-            <button class="btn" onclick="sendChat()" data-i18n="send">إرسال</button>
-          </div>
-        </div>
-
-
       <!-- 1. OVERVIEW -->
       <section class="view active" id="view-overview">
-        <div class="commander-bar">
-          <div class="commander-avatar" id="commanderAvatarBox">🎖️</div>
-          <div style="flex:1">
-            <div style="font-weight:800;font-size:15px" id="commanderName">القائد الأعلى — Supreme Commander</div>
-            <div class="muted" id="commanderTitle">Supreme Commander • القائد العام للقاعدة</div>
-          </div>
-          <input type="file" id="commanderPhotoInput" accept="image/*" style="display:none" onchange="uploadCommanderPhoto(this)">
-          <button class="btn ghost" onclick="document.getElementById('commanderPhotoInput').click()">📷 <span data-i18n="uploadPhoto">رفع صورة القائد</span></button>
-          <button class="btn amber" onclick="Army3D.triggerSalute(null, 'أمرك يا فندم! 🫡')">🫡 <span data-i18n="saluteAll">تعظيم سلام للجميع</span></button>
+        <div class="halls-bar">
+          <div class="row" id="hallTabs"></div>
         </div>
-
-        <div class="kpi-grid" id="kpiGrid"></div>
-
-        <div class="card">
-          <h2>
-            <span>🪖 <span data-i18n="office2d">القاعدة العسكرية 3D — قاعات التحكم</span></span>
-            <span class="row">
-              <span class="muted" id="officeSubtitle"></span>
-              <button class="btn ghost" onclick="addHallPrompt()">＋ قاعة جديدة</button>
-            </span>
-          </h2>
+        <div class="room-full">
           <div class="army3d-stage" id="army3dStage">
             <div class="army3d-labels" id="army3dLabels"></div>
             <div class="army3d-hud">
@@ -136,6 +70,43 @@
             </div>
           </div>
         </div>
+
+        <div class="card controls-card" id="controlsCard">
+          <div class="chan-strip" id="chanStrip">
+            <div class="cs-item"><b id="cpSubs">—</b><em>subs</em></div>
+            <div class="cs-item"><b id="cpViews">—</b><em>views</em></div>
+            <div class="cs-item"><b id="cpVideos">—</b><em>videos</em></div>
+            <div class="cs-meta" id="cpMeta">—</div>
+          </div>
+          <div class="roster-wrap">
+            <div class="roster-label" id="rosterLabel">مين يرد؟ · Who answers</div>
+            <div class="roster" id="agentRoster"></div>
+          </div>
+          <div id="chatLog" class="chat-box"></div>
+          <div class="row chat-input-row" style="margin-top:10px">
+            <input id="chatInput" style="flex:1" placeholder="اكتب أمرك للريس… / Message the leader…" onkeydown="if(event.key==='Enter')sendChat()">
+            <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer">
+              <input type="checkbox" id="verifyToggle" style="width:auto">
+              <span data-i18n="verifyLabel">تحقق متقاطع</span>
+            </label>
+            <button class="btn" onclick="sendChat()" data-i18n="send">إرسال</button>
+          </div>
+        </div>
+
+
+      <!-- 1. OVERVIEW -->
+        <div class="commander-bar">
+          <div class="commander-avatar" id="commanderAvatarBox">🎖️</div>
+          <div style="flex:1">
+            <div style="font-weight:800;font-size:15px" id="commanderName">القائد الأعلى — Supreme Commander</div>
+            <div class="muted" id="commanderTitle">Supreme Commander • القائد العام للقاعدة</div>
+          </div>
+          <input type="file" id="commanderPhotoInput" accept="image/*" style="display:none" onchange="uploadCommanderPhoto(this)">
+          <button class="btn ghost" onclick="document.getElementById('commanderPhotoInput').click()">📷 <span data-i18n="uploadPhoto">رفع صورة القائد</span></button>
+          <button class="btn amber" onclick="Army3D.triggerSalute(null, 'أمرك يا فندم! 🫡')">🫡 <span data-i18n="saluteAll">تعظيم سلام للجميع</span></button>
+        </div>
+
+        <div class="kpi-grid" id="kpiGrid"></div>
 
       </section>
 
