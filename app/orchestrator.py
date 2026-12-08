@@ -22,27 +22,43 @@ def _load_agent(conn, agent_id: Optional[int]) -> Optional[dict]:
     return d
 
 
-def _specialist_roster(conn, exclude_id: int) -> list[dict]:
-    rows = conn.execute(
-        "SELECT id, name, role, provider, model FROM agents WHERE id != ? ORDER BY id",
-        (exclude_id,),
-    ).fetchall()
+def _specialist_roster(conn, exclude_id: int, hall_id: Optional[int] = None) -> list[dict]:
+    sql = "SELECT id, name, role, provider, model FROM agents WHERE id != ?"
+    params: list = [exclude_id]
+    if hall_id is not None:
+        sql += " AND hall_id = ?"
+        params.append(hall_id)
+    rows = conn.execute(sql + " ORDER BY id", params).fetchall()
     return [dict(r) for r in rows]
+
+
+def _hall_lead_id(conn, hall_id: int) -> Optional[int]:
+    """The voice that answers in a hall: its leader if it has one, else its first soldier."""
+    row = conn.execute(
+        "SELECT id FROM agents WHERE hall_id = ? ORDER BY is_leader DESC, id LIMIT 1",
+        (hall_id,),
+    ).fetchone()
+    return row["id"] if row else None
 
 
 async def run_turn(
     message: str,
     agent_id: Optional[int] = None,
+    hall_id: Optional[int] = None,
     channel: str = "dashboard",
     session_id: Optional[int] = None,
     verify: bool = False,
 ) -> dict:
     """Execute one orchestrated turn with Unified Memory, Handoffs, and optional Peer Review."""
     with db.connect() as conn:
+        if agent_id is None and hall_id is not None:
+            agent_id = _hall_lead_id(conn, hall_id)
+            if agent_id is None:
+                raise ValueError(f"Hall {hall_id} has no agents")
         agent = _load_agent(conn, agent_id)
         if not agent:
             raise ValueError("No agent / leader found")
-        specialists = _specialist_roster(conn, agent["id"])
+        specialists = _specialist_roster(conn, agent["id"], hall_id=hall_id)
         conn.execute(
             "INSERT INTO logs (agent_id, session_id, channel, role, content) VALUES (?,?,?,?,?)",
             (agent["id"], session_id, channel, "user", message),
@@ -59,15 +75,15 @@ async def run_turn(
     parts = [base_sys]
     if agent.get("personality"):
         parts.append(f"Personality: {agent['personality']}")
-    if agent.get("is_leader") and specialists:
+    parts.append("To save an important fact to Unified Memory, include: [REMEMBER: <fact>]")
+    if specialists and (agent.get("is_leader") or hall_id is not None):
+        label = "Available specialists in this hall:" if hall_id is not None else "Available specialists:"
         roster = "\n".join(f"- @{s['name']} ({s['role']})" for s in specialists)
         parts.append(
-            "Available specialists:\n" + roster + "\n"
+            label + "\n" + roster + "\n"
             "To delegate work, include a line: HANDOFF: @AgentName | <subtask>\n"
-            "To save an important fact to Unified Memory, include: [REMEMBER: <fact>]"
+            "Only these agents exist for this conversation."
         )
-    else:
-        parts.append("To save an important fact to Unified Memory, include: [REMEMBER: <fact>]")
     if ctx:
         parts.append(ctx)
 
