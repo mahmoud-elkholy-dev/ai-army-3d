@@ -133,7 +133,8 @@ class MemoryUpdate(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str
-    agent_id: Optional[int] = None  # None = leader
+    agent_id: Optional[int] = None  # None = leader (or the hall's own lead when hall_id is set)
+    hall_id: Optional[int] = None   # scope the whole turn to one hall
     channel: str = "dashboard"
     session_id: Optional[int] = None
     verify: bool = False
