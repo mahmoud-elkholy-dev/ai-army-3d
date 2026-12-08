@@ -3,6 +3,7 @@ let agents = [];
 let providers = [];
 let halls = [];
 let activeHallId = 'all';
+let channelData = null;
 
 const I18N = {
   ar: {
@@ -156,6 +157,14 @@ async function addHallPrompt() {
 
 async function loadAgents() {
   agents = await api('/api/agents');
+  try {
+    const taskList = await api('/api/tasks');
+    const workingIds = new Set(taskList.filter(t => t.status === 'working' && t.assignee_agent_id)
+      .map(t => Number(t.assignee_agent_id)));
+    agents.forEach(a => { a.working = workingIds.has(Number(a.id)); });
+  } catch (e) {
+    console.warn('tasks for the 3D room', e);
+  }
   const leader = agents.find(a => a.is_leader);
   document.getElementById('topLeader').textContent = leader ? `⭐ ${leader.rank || 'General'} ${leader.name}` : '⭐ —';
   document.getElementById('officeSubtitle').textContent = `${agents.length} soldiers on duty`;
@@ -368,7 +377,12 @@ async function sendChat() {
   box.innerHTML += `<div class="msg user"><b>You:</b> ${esc(message)}</div>`;
   const hallId = activeHallId === 'all' ? null : Number(activeHallId);
   const r = await api('/api/chat', 'POST', { message, verify, hall_id: hallId });
-  if (window.Army3D) window.Army3D.triggerSalute(r.salute_agents || null, 'أمرك يا فندم! 🫡');
+  if (window.Army3D) {
+    window.Army3D.speak(r.agent.id, r.reply);
+    const links = (r.handoffs || []).filter(h => h.agent_id)
+      .map(h => [h.from_id || r.agent.id, h.agent_id]);
+    if (links.length) window.Army3D.setPairs(links);
+  }
   let extra = '';
   if (r.failover_used) extra += `\n⚠️ Quota Relay used (${r.provider}/${r.model})`;
   if (r.handoffs && r.handoffs.length) extra += r.handoffs.map(h => `\n↪️ [${h.agent}]: ${h.reply}`).join('');
@@ -491,14 +505,58 @@ async function verifyConn(id) {
 }
 async function delConn(id) { await api(`/api/connections/${id}`, 'DELETE'); loadConnections(); }
 
+function fmtNum(n) {
+  return (n === null || n === undefined) ? '—' : Number(n).toLocaleString('en-US');
+}
+
+async function loadChannel(refresh = false) {
+  try {
+    const data = await api('/api/channel' + (refresh ? '?refresh=true' : ''));
+    channelData = data;
+    if (window.Army3D) window.Army3D.setChannelStats(data);
+    const pill = document.getElementById('army3dLive');
+    if (pill) {
+      const live = data.live || {};
+      const latest = (data.recent || [])[0];
+      const d24 = data.deltas && data.deltas.h24;
+      const growth = d24 && d24.views !== null && d24.views !== undefined ? ' · +' + fmtNum(d24.views) + ' today' : '';
+      pill.innerHTML = '<span class="dot"></span><span class="pill-main">' +
+        (data.stale ? 'CHANNEL OFFLINE · ' : 'LIVE · ') + fmtNum(live.subscribers) + ' subs · ' +
+        fmtNum(live.views) + ' views · ' + fmtNum(live.videos) + ' videos' + growth + '</span>' +
+        (latest ? '<span class="pill-sub">' + esc(latest.title) + ' · ' +
+          (latest.views === null || latest.views === undefined ? 'views n/a' : fmtNum(latest.views) + ' views') + '</span>' : '');
+      pill.classList.toggle('stale', !!data.stale);
+    }
+  } catch (e) {
+    console.warn('channel telemetry', e);
+  }
+}
+
+function setupStageEvents() {
+  window.addEventListener('army3d:speak', ev => {
+    const d = ev.detail || {};
+    const bar = document.getElementById('army3dCaption');
+    const who = document.getElementById('army3dCaptionWho');
+    const text = document.getElementById('army3dCaptionText');
+    if (!bar || !text) return;
+    bar.hidden = false;
+    if (who) who.textContent = d.name ? ((d.rank ? d.rank + ' ' : '') + d.name) : 'القاعدة';
+    text.textContent = d.text || '';
+  });
+}
+
 async function loadAll() {
   try {
     await Promise.all([loadCommander(), loadProviders(), loadStats(), loadAgents(), loadMemory(), loadTasks(), loadApprovals(), loadLogs(), loadUsage(), loadTgHub(), loadConnections()]);
     await loadHalls();
+    if (window.Army3D) window.Army3D.setOpsStats({ tasks: (await api('/api/tasks')).length });
+    loadChannel();
   } catch (e) {
     console.error(e);
   }
 }
 
+setupStageEvents();
 loadAll();
 setInterval(() => { loadStats(); loadLogs(); }, 8000);
+setInterval(() => loadChannel(), 120000);
