@@ -1208,18 +1208,21 @@
 
   function fitCameraToAspect(aspect) {
     if (!camera) return;
-    if (aspect < 1.05) {           // phones: pull back so the whole floor still reads
-      camRadius = 24.0;
-      camHeight = 9.4;
-      camera.fov = 46;
+    if (aspect < 1.05) {           // phones: push in and aim at the desks so the soldiers fill the tall screen
+      camRadius = 18.4;
+      camHeight = 7.0;
+      camera.fov = 44;
+      camTarget.y = 2.0;
     } else if (aspect < 1.6) {
       camRadius = 20.0;
       camHeight = 8.2;
       camera.fov = 40;
+      camTarget.y = 2.9;
     } else {
       camRadius = 18.4;
       camHeight = 6.9;
       camera.fov = 36;
+      camTarget.y = 2.9;
     }
     camera.updateProjectionMatrix();
   }
