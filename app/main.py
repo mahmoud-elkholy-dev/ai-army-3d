@@ -27,6 +27,7 @@ from app.models import (
     CommanderAvatarUpload,
     CommanderUpdate,
     HallCreate,
+    HallLeadUpdate,
     HubSettingsUpdate,
     LogCreate,
     MemoryCreate,
@@ -385,6 +386,22 @@ def list_halls():
             "FROM halls h ORDER BY h.id"
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+@app.post("/api/halls/{hall_id}/lead")
+def set_hall_lead(hall_id: int, payload: HallLeadUpdate):
+    with db.connect() as conn:
+        if not conn.execute("SELECT id FROM halls WHERE id=?", (hall_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Hall not found")
+        if payload.agent_id is not None:
+            row = conn.execute("SELECT hall_id FROM agents WHERE id=?", (payload.agent_id,)).fetchone()
+            if not row:
+                raise HTTPException(status_code=404, detail="Agent not found")
+            if row["hall_id"] != hall_id:
+                raise HTTPException(status_code=400, detail="That agent is not in this hall")
+        conn.execute("UPDATE halls SET lead_agent_id=? WHERE id=?", (payload.agent_id, hall_id))
+        row = conn.execute("SELECT * FROM halls WHERE id=?", (hall_id,)).fetchone()
+    return dict(row)
 
 
 @app.post("/api/halls", status_code=201)
