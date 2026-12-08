@@ -170,7 +170,8 @@ async function loadAgents() {
   }
   const leader = agents.find(a => a.is_leader);
   document.getElementById('topLeader').textContent = leader ? `⭐ ${leader.rank || 'General'} ${leader.name}` : '⭐ —';
-  document.getElementById('officeSubtitle').textContent = `${agents.length} soldiers on duty`;
+  const sub = document.getElementById('officeSubtitle');
+  if (sub) sub.textContent = `${agents.length} soldiers on duty`;
 
   const visibleSoldiers = activeHallId === 'all' ? agents : agents.filter(a => String(a.hall_id) === String(activeHallId));
   if (window.Army3D) window.Army3D.syncSoldiers(visibleSoldiers);
