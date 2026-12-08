@@ -12,6 +12,7 @@ One SQLite database (`office.db`) with WAL mode + FTS5 holds:
 import os
 import sqlite3
 import threading
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 DB_PATH = Path(__file__).resolve().parent.parent / "office.db"
@@ -165,6 +166,13 @@ def init_db() -> None:
                 status TEXT NOT NULL DEFAULT 'connected',
                 last_verified_at TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE TABLE IF NOT EXISTS channel_snapshots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ts TEXT NOT NULL DEFAULT (datetime('now')),
+                subscribers INTEGER NOT NULL DEFAULT 0,
+                views INTEGER NOT NULL DEFAULT 0,
+                videos INTEGER NOT NULL DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS memory_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -329,3 +337,49 @@ def export_db_snapshot() -> dict:
             "logs": [dict(r) for r in conn.execute("SELECT * FROM logs ORDER BY id DESC LIMIT 200").fetchall()],
             "usage": [dict(r) for r in conn.execute("SELECT * FROM usage ORDER BY id DESC LIMIT 200").fetchall()],
         }
+
+
+# ---- Channel telemetry snapshots (big screen in the 3D command room) ----
+def record_channel_snapshot(subscribers, views, videos, min_gap_minutes=20) -> bool:
+    """Store a channel reading. Refreshes the newest row inside the gap window."""
+    if subscribers is None and views is None and videos is None:
+        return False
+    values = (int(subscribers or 0), int(views or 0), int(videos or 0))
+    with _lock, connect() as conn:
+        row = conn.execute("SELECT id, ts FROM channel_snapshots ORDER BY id DESC LIMIT 1").fetchone()
+        if row is not None:
+            try:
+                last = datetime.fromisoformat(str(row["ts"]).replace("Z", "+00:00")).replace(tzinfo=timezone.utc)
+            except ValueError:
+                last = None
+            if last is not None and datetime.now(timezone.utc) - last < timedelta(minutes=min_gap_minutes):
+                conn.execute(
+                    "UPDATE channel_snapshots SET subscribers=?, views=?, videos=? WHERE id=?",
+                    (*values, row["id"]),
+                )
+                return False
+        conn.execute(
+            "INSERT INTO channel_snapshots (subscribers, views, videos) VALUES (?,?,?)", values
+        )
+        conn.execute(
+            "DELETE FROM channel_snapshots WHERE id NOT IN "
+            "(SELECT id FROM channel_snapshots ORDER BY id DESC LIMIT 5000)"
+        )
+        return True
+
+
+def latest_channel_snapshot():
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM channel_snapshots ORDER BY id DESC LIMIT 1").fetchone()
+    return dict(row) if row else None
+
+
+def channel_history(hours=168, limit=600):
+    cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).strftime("%Y-%m-%d %H:%M:%S")
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT ts, subscribers, views, videos FROM channel_snapshots "
+            "WHERE ts >= ? ORDER BY id ASC LIMIT ?",
+            (cutoff, limit),
+        ).fetchall()
+    return [dict(r) for r in rows]
