@@ -353,6 +353,7 @@ async def chat(payload: ChatRequest):
         res = await orchestrator.run_turn(
             message=payload.message,
             agent_id=payload.agent_id,
+            hall_id=payload.hall_id,
             channel=payload.channel,
             session_id=payload.session_id,
             verify=payload.verify,
