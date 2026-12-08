@@ -354,6 +354,13 @@ def reject(approval_id: int):
 # ---- Chat (Leader-first Orchestrator) ----
 @app.post("/api/chat")
 async def chat(payload: ChatRequest):
+    if payload.agent_id is not None and payload.hall_id is not None:
+        with db.connect() as conn:
+            row = conn.execute("SELECT hall_id FROM agents WHERE id=?", (payload.agent_id,)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Agent not found")
+        if row["hall_id"] != payload.hall_id:
+            raise HTTPException(status_code=400, detail="That agent is not in this hall")
     try:
         res = await orchestrator.run_turn(
             message=payload.message,
