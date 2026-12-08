@@ -174,6 +174,11 @@ def init_db() -> None:
                 views INTEGER NOT NULL DEFAULT 0,
                 videos INTEGER NOT NULL DEFAULT 0
             );
+            CREATE TABLE IF NOT EXISTS channel_feed (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                payload TEXT NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
             CREATE TABLE IF NOT EXISTS memory_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 scope TEXT NOT NULL DEFAULT 'global'
@@ -383,3 +388,19 @@ def channel_history(hours=168, limit=600):
             (cutoff, limit),
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+def save_channel_feed(payload_json: str) -> None:
+    """Store the newest pushed channel feed (channel meta + recent uploads)."""
+    with _lock, connect() as conn:
+        conn.execute(
+            "INSERT INTO channel_feed (id, payload, updated_at) VALUES (1, ?, datetime('now')) "
+            "ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at",
+            (payload_json,),
+        )
+
+
+def get_channel_feed():
+    with connect() as conn:
+        row = conn.execute("SELECT payload, updated_at FROM channel_feed WHERE id=1").fetchone()
+    return dict(row) if row else None
