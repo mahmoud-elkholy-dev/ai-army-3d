@@ -155,7 +155,7 @@ def build_payload():
     except Exception:  # a failing uploads list should not blank the screen
         recent = []
     channel_id = info.get("id") or CHANNEL_ID
-    return {
+    payload = {
         "channel": {
             "id": channel_id,
             "title": info.get("title") or "The Returning Almanac",
@@ -174,6 +174,35 @@ def build_payload():
         "error": None,
         "source": "youtube-oauth",
     }
+    try:
+        db.upsert_channel_memory(_memory_line(payload))
+    except Exception:  # memory is a convenience, never a reason to blank the screen
+        pass
+    return payload
+
+
+def _memory_line(payload):
+    live = payload.get("live") or {}
+    analytics = payload.get("analytics") or {}
+    recent = payload.get("recent") or []
+    top = recent[0] if recent else {}
+    bits = [
+        "Channel figures, live from the office's connected YouTube account",
+        f"(fetched {payload.get('updated_at')}):",
+        f"{live.get('subscribers')} subscribers, {live.get('views')} total views, {live.get('videos')} videos.",
+    ]
+    if analytics:
+        bits.append(
+            f"Last {analytics.get('days')} days: {analytics.get('views')} views, "
+            f"{analytics.get('watch_minutes')} minutes watched, average view duration "
+            f"{analytics.get('avg_view_duration_s')}s, subscribers gained {analytics.get('subscribers_gained')} / "
+            f"lost {analytics.get('subscribers_lost')}, {analytics.get('likes')} likes, "
+            f"{analytics.get('comments')} comments."
+        )
+    if top:
+        bits.append(f"Newest upload: {top.get('title')} with {top.get('views')} views.")
+    bits.append("This row is the newest reading and replaces any earlier channel export.")
+    return " ".join(bits)
 
 
 def get_channel_stats(force=False):
