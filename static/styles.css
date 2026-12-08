@@ -358,3 +358,52 @@ th { color: var(--muted); font-size: 12px; }
   color: rgba(203, 213, 225, 0.9); padding-inline-start: 14px;
   max-width: 340px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+
+/* ---- Channel wall: the biggest thing on the page ---- */
+.channel-panel {
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  background:
+    radial-gradient(1100px 240px at 15% -30%, rgba(34, 197, 94, 0.18), transparent 70%),
+    linear-gradient(180deg, rgba(6, 20, 14, 0.94), rgba(4, 12, 10, 0.96));
+}
+.cp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cp-kicker { font-size: 11px; letter-spacing: .28em; color: #4ade80; font-weight: 800; }
+.cp-title { font-size: 18px; font-weight: 800; color: #eafff2; margin-top: 2px; }
+.cp-meta { font-size: 12px; color: rgba(203, 213, 225, .78); margin-top: 4px; }
+.cp-badge { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 800;
+  letter-spacing: .12em; color: #052e16; background: #22c55e; border-radius: 999px; padding: 5px 11px; white-space: nowrap; }
+.cp-badge .dot { width: 7px; height: 7px; border-radius: 50%; background: #052e16; }
+.cp-badge.stale { background: #f59e0b; }
+.cp-hero { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0 4px; }
+.cp-stat { background: rgba(2, 12, 8, .55); border: 1px solid rgba(34, 197, 94, .18); border-radius: 12px; padding: 12px 14px; }
+.cp-num { font-size: clamp(30px, 7vw, 62px); font-weight: 900; line-height: 1; color: #f0fff6;
+  font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.cp-label { margin-top: 6px; font-size: 11px; color: rgba(148, 163, 184, .95); }
+.cp-section { margin: 16px 0 8px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+  color: rgba(74, 222, 128, .92); font-weight: 800; }
+.cp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.cp-cell { background: rgba(2, 12, 8, .5); border: 1px solid rgba(148, 163, 184, .14); border-radius: 10px; padding: 10px 12px; }
+.cp-cell-num { font-size: clamp(18px, 3.4vw, 24px); font-weight: 800; color: #ecfdf5; }
+.cp-cell-label { font-size: 10.5px; color: rgba(148, 163, 184, .95); margin-top: 3px; }
+.cp-uploads { display: grid; gap: 6px; }
+.cp-up { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; padding: 9px 12px;
+  border-radius: 10px; background: rgba(2, 12, 8, .5); border: 1px solid rgba(148, 163, 184, .12);
+  text-decoration: none; color: #e6f6ec; }
+.cp-up:hover { border-color: rgba(34, 197, 94, .45); }
+.cp-up-title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-up-meta { font-size: 12px; color: #86efac; white-space: nowrap; font-weight: 700; }
+.cp-up-empty { font-size: 12px; color: rgba(148, 163, 184, .9); padding: 8px 2px; }
+.controls-card #hallTabs { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (max-width: 520px) {
+  .content { padding: 12px; }
+  .card { padding: 12px; }
+  .cp-hero { grid-template-columns: 1fr 1fr; }
+  .cp-stat:first-child { grid-column: span 2; }
+  .cp-num { font-size: clamp(40px, 13vw, 62px); }
+  .cp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cp-up { flex-direction: column; gap: 3px; }
+  .cp-up-title { white-space: normal; }
+  .chat-input-row { flex-wrap: wrap; }
+  .chat-input-row input { min-width: 100%; }
+}
