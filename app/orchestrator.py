@@ -44,12 +44,15 @@ RANK_ORDER = {
 
 
 def _hall_lead_id(conn, hall_id: int) -> Optional[int]:
-    """The voice that answers in a hall: its most senior officer, its leader first."""
+    """The voice that answers in a hall: its designated lead, else its leader, else its senior officer."""
     rows = [dict(r) for r in conn.execute(
         "SELECT id, rank, is_leader FROM agents WHERE hall_id = ?", (hall_id,)
     ).fetchall()]
     if not rows:
         return None
+    hall = conn.execute("SELECT lead_agent_id FROM halls WHERE id = ?", (hall_id,)).fetchone()
+    if hall and hall["lead_agent_id"] in {r["id"] for r in rows}:
+        return hall["lead_agent_id"]
     rows.sort(key=lambda r: (
         0 if r.get("is_leader") else 1,
         RANK_ORDER.get((r.get("rank") or "").strip().lower(), 9),
