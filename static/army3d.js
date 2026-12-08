@@ -1034,7 +1034,7 @@
         if (!screenVoice) return;
         drawChannelScreen(bigScreen.ctx, bigScreen.canvas);
         bigScreen.texture.needsUpdate = true;
-        if (Date.now() - screenVoice.at < 14000) setTimeout(paint, 420);
+        if (screenVoice && Date.now() - screenVoice.at < 14000) setTimeout(paint, 420);
       };
       paint();
     }
