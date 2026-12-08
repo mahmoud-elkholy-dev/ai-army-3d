@@ -4,6 +4,7 @@ let providers = [];
 let halls = [];
 let activeHallId = 'all';
 let channelData = null;
+let selectedAgentId = null;
 
 const I18N = {
   ar: {
@@ -131,6 +132,7 @@ async function loadHalls() {
     `).join('');
     tabs.innerHTML = allBtn + hBtns;
   }
+  renderRoster();
   const fHall = document.getElementById('f-hall');
   if (fHall) {
     fHall.innerHTML = halls.map(h => `<option value="${h.id}">${esc(h.icon)} ${esc(h.name_ar || h.name)}</option>`).join('');
@@ -145,6 +147,7 @@ function selectHall(id) {
     window.Army3D.setHallTheme(h ? h.accent_color : '#22c55e');
     window.Army3D.syncSoldiers(filtered);
   }
+  renderRoster();
   loadHalls();
 }
 
@@ -367,6 +370,43 @@ async function decide(id, action) {
 }
 
 // Chat, Logs, Usage
+function hallAgents() {
+  if (activeHallId === 'all') return agents;
+  return agents.filter(a => String(a.hall_id) === String(activeHallId));
+}
+
+function renderRoster() {
+  const box = document.getElementById('agentRoster');
+  if (!box) return;
+  const list = hallAgents();
+  if (!list.length) { box.innerHTML = ''; return; }
+  const hall = halls.find(h => String(h.id) === String(activeHallId));
+  const leadId = hall && hall.lead_agent_id ? Number(hall.lead_agent_id) : null;
+  const ids = list.map(a => Number(a.id));
+  if (!selectedAgentId || !ids.includes(Number(selectedAgentId))) {
+    selectedAgentId = (leadId && ids.includes(leadId)) ? leadId : ids[0];
+  }
+  box.innerHTML = list.map(a => {
+    const id = Number(a.id);
+    const on = id === Number(selectedAgentId);
+    const working = a.working ? ' working' : '';
+    return '<button class="agent-chip' + (on ? ' on' : '') + working + '" onclick="pickAgent(' + id + ')">' +
+      '<span class="ac-name">' + esc(a.name) + '</span>' +
+      '<span class="ac-rank">' + esc(a.rank || '') + (a.is_leader ? ' ⭐' : '') + '</span></button>';
+  }).join('');
+  const lbl = document.getElementById('rosterLabel');
+  if (lbl) {
+    const sel = list.find(a => Number(a.id) === Number(selectedAgentId));
+    lbl.textContent = 'مين يرد؟ · Who answers' + (sel ? ' — ' + sel.name : '');
+  }
+}
+
+function pickAgent(id) {
+  selectedAgentId = Number(id);
+  renderRoster();
+  if (window.Army3D && window.Army3D.focusAgent) window.Army3D.focusAgent(selectedAgentId);
+}
+
 async function sendChat() {
   const inp = document.getElementById('chatInput');
   const message = inp.value.trim();
@@ -376,7 +416,9 @@ async function sendChat() {
   const box = document.getElementById('chatLog');
   box.innerHTML += `<div class="msg user"><b>You:</b> ${esc(message)}</div>`;
   const hallId = activeHallId === 'all' ? null : Number(activeHallId);
-  const r = await api('/api/chat', 'POST', { message, verify, hall_id: hallId });
+  const body = { message, verify, hall_id: hallId };
+  if (selectedAgentId) body.agent_id = Number(selectedAgentId);
+  const r = await api('/api/chat', 'POST', body);
   if (window.Army3D) {
     window.Army3D.speak(r.agent.id, r.reply);
     const links = (r.handoffs || []).filter(h => h.agent_id)
