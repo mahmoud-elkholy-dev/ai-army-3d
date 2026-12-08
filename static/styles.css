@@ -423,3 +423,10 @@ th { color: var(--muted); font-size: 12px; }
 @media (max-width: 520px) {
   .agent-chip { font-size: 11px; padding: 5px 9px; }
 }
+
+/* Shared wall + controls above every view */
+.controls-card .chat-box { max-height: 168px; }
+.controls-card { margin-bottom: 16px; }
+@media (max-width: 520px) {
+  .controls-card .chat-box { max-height: 140px; }
+}
