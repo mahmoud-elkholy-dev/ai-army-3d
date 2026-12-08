@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import db, memory, orchestrator, telegram_hub
+from app import channel, db, memory, orchestrator, telegram_hub
 from app.llm import SUPPORTED_PROVIDERS
 from app.models import (
     AgentCreate,
@@ -375,6 +375,12 @@ def usage():
             "FROM usage u LEFT JOIN agents a ON a.id=u.agent_id GROUP BY u.agent_id, u.provider, u.model"
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+# ---- Live channel telemetry (big screen in the 3D command room) ----
+@app.get("/api/channel")
+def channel_stats(refresh: bool = False):
+    return channel.get_channel_stats(force=refresh)
 
 
 # ---- Multi-Hall 3D Base ----
