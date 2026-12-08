@@ -51,6 +51,15 @@ class HallLeadUpdate(BaseModel):
     agent_id: Optional[int] = None  # None clears the hall's lead
 
 
+class ChannelIngest(BaseModel):
+    """A channel snapshot pushed from outside (the server cannot scrape YouTube)."""
+    subscribers: Optional[int] = None
+    views: Optional[int] = None
+    videos: Optional[int] = None
+    channel: Optional[dict] = None
+    recent: Optional[list] = None
+
+
 class TelegramAccountCreate(BaseModel):
     label: str
     phone: str
