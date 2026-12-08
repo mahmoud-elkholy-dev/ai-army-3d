@@ -45,6 +45,7 @@ def init_db() -> None:
                 icon TEXT NOT NULL DEFAULT '🏛️',
                 accent_color TEXT NOT NULL DEFAULT '#22c55e',
                 description TEXT NOT NULL DEFAULT '',
+                lead_agent_id INTEGER REFERENCES agents(id) ON DELETE SET NULL,
                 created_at TEXT NOT NULL DEFAULT (datetime('now'))
             );
             CREATE TABLE IF NOT EXISTS agents (
@@ -186,6 +187,7 @@ def init_db() -> None:
         _ensure_column(conn, "agents", "custom_base_url", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "agents", "rank", "TEXT NOT NULL DEFAULT 'Captain'")
         _ensure_column(conn, "agents", "hall_id", "INTEGER REFERENCES halls(id) ON DELETE SET NULL")
+        _ensure_column(conn, "halls", "lead_agent_id", "INTEGER REFERENCES agents(id) ON DELETE SET NULL")
         _ensure_column(conn, "logs", "session_id", "INTEGER REFERENCES sessions(id) ON DELETE SET NULL")
         conn.execute(
             "INSERT OR IGNORE INTO commander_profile (id, name, title, avatar_url) "
