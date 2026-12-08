@@ -32,13 +32,30 @@ def _specialist_roster(conn, exclude_id: int, hall_id: Optional[int] = None) -> 
     return [dict(r) for r in rows]
 
 
+RANK_ORDER = {
+    "general": 0,
+    "colonel": 1,
+    "major": 2,
+    "captain": 3,
+    "lieutenant": 4,
+    "sergeant": 5,
+    "soldier": 6,
+}
+
+
 def _hall_lead_id(conn, hall_id: int) -> Optional[int]:
-    """The voice that answers in a hall: its leader if it has one, else its first soldier."""
-    row = conn.execute(
-        "SELECT id FROM agents WHERE hall_id = ? ORDER BY is_leader DESC, id LIMIT 1",
-        (hall_id,),
-    ).fetchone()
-    return row["id"] if row else None
+    """The voice that answers in a hall: its most senior officer, its leader first."""
+    rows = [dict(r) for r in conn.execute(
+        "SELECT id, rank, is_leader FROM agents WHERE hall_id = ?", (hall_id,)
+    ).fetchall()]
+    if not rows:
+        return None
+    rows.sort(key=lambda r: (
+        0 if r.get("is_leader") else 1,
+        RANK_ORDER.get((r.get("rank") or "").strip().lower(), 9),
+        r["id"],
+    ))
+    return rows[0]["id"]
 
 
 async def run_turn(
