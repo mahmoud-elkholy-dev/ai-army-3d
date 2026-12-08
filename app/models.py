@@ -47,6 +47,10 @@ class HallCreate(BaseModel):
     description: str = ""
 
 
+class HallLeadUpdate(BaseModel):
+    agent_id: Optional[int] = None  # None clears the hall's lead
+
+
 class TelegramAccountCreate(BaseModel):
     label: str
     phone: str
