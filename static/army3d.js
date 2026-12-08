@@ -20,6 +20,7 @@
   let radarDish = null;
   let speakCone = null;
   let accent = 0x22c55e;           // hall accent colour
+  let screenVoice = null;       // { name, rank, at } while a soldier is on the air
   let channelStats = null;
   let camAngle = 0.1, camRadius = 18.4, camHeight = 6.9;
   const camTarget = new THREE.Vector3(0, 2.9, -2.4);
@@ -294,6 +295,33 @@
     roomGroup.add(flag.mesh);
   }
 
+
+  function drawScreenOverlay(ctx, canvas) {
+    if (!screenVoice) return;
+    const age = (Date.now() - screenVoice.at) / 1000;
+    if (age > 14) { screenVoice = null; return; }
+    const W = canvas.width, H = canvas.height;
+    const pulse = 0.55 + 0.45 * Math.abs(Math.sin(age * 3.2));
+    const barH = Math.round(H * 0.15);
+    const y = H - barH - Math.round(H * 0.04);
+    ctx.save();
+    ctx.fillStyle = 'rgba(4,16,11,0.94)';
+    ctx.fillRect(0, y, W, barH);
+    ctx.strokeStyle = 'rgba(34,197,94,' + pulse.toFixed(2) + ')';
+    ctx.lineWidth = Math.max(2, Math.round(W * 0.004));
+    ctx.strokeRect(ctx.lineWidth / 2, y, W - ctx.lineWidth, barH);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#4ade80';
+    ctx.font = '700 ' + Math.round(barH * 0.3) + 'px system-ui, sans-serif';
+    ctx.fillText('◉ TRANSMISSION', W * 0.03, y + barH * 0.3);
+    ctx.fillStyle = '#eafff2';
+    ctx.font = '800 ' + Math.round(barH * 0.38) + 'px system-ui, sans-serif';
+    const label = ((screenVoice.rank ? screenVoice.rank + ' ' : '') + screenVoice.name).slice(0, 40);
+    ctx.fillText(label, W * 0.03, y + barH * 0.7);
+    ctx.restore();
+  }
+
   function drawChannelScreen(ctx, canvas) {
     const W = canvas.width, H = canvas.height;
     const css = hexToCss(accent);
@@ -417,6 +445,8 @@
       ctx.fillStyle = 'rgba(148,163,184,0.8)';
       ctx.fillText('UPDATED ' + stamp, chartRight, H * 0.955);
     }
+  
+    drawScreenOverlay(ctx, canvas);
   }
 
   function drawOpsScreen(ctx, canvas) {
@@ -998,6 +1028,16 @@
     panel.material.opacity = 1;
     speechTarget = rig;
     lastCaption = { text: message, at: Date.now() };
+    screenVoice = { name: rig.agent.name, rank: rig.agent.rank, at: Date.now() };
+    if (bigScreen) {
+      const paint = () => {
+        if (!screenVoice) return;
+        drawChannelScreen(bigScreen.ctx, bigScreen.canvas);
+        bigScreen.texture.needsUpdate = true;
+        if (Date.now() - screenVoice.at < 14000) setTimeout(paint, 420);
+      };
+      paint();
+    }
     window.dispatchEvent(new CustomEvent('army3d:speak', {
       detail: { id: rig.id, name: rig.agent.name, rank: rig.agent.rank, text: message }
     }));
