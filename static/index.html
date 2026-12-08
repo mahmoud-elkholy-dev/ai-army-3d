@@ -81,6 +81,10 @@
         <div class="card controls-card" id="controlsCard">
           <h2>🎛️ <span data-i18n="controlsTitle">القاعات والمحادثة</span></h2>
           <div class="row" id="hallTabs" style="margin-bottom:12px"></div>
+          <div class="roster-wrap">
+            <div class="roster-label" id="rosterLabel">مين يرد؟ · Who answers</div>
+            <div class="roster" id="agentRoster"></div>
+          </div>
           <div id="chatLog" class="chat-box"></div>
           <div class="row chat-input-row" style="margin-top:10px">
             <input id="chatInput" style="flex:1" placeholder="اكتب أمرك للريس… / Message the leader…" onkeydown="if(event.key==='Enter')sendChat()">
