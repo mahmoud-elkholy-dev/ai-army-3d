@@ -366,7 +366,8 @@ async function sendChat() {
   const verify = document.getElementById('verifyToggle').checked;
   const box = document.getElementById('chatLog');
   box.innerHTML += `<div class="msg user"><b>You:</b> ${esc(message)}</div>`;
-  const r = await api('/api/chat', 'POST', { message, verify });
+  const hallId = activeHallId === 'all' ? null : Number(activeHallId);
+  const r = await api('/api/chat', 'POST', { message, verify, hall_id: hallId });
   if (window.Army3D) window.Army3D.triggerSalute(r.salute_agents || null, 'أمرك يا فندم! 🫡');
   let extra = '';
   if (r.failover_used) extra += `\n⚠️ Quota Relay used (${r.provider}/${r.model})`;
