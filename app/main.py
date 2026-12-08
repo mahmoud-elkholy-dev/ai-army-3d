@@ -27,7 +27,6 @@ from app.models import (
     AgentCreate,
     AgentUpdate,
     ApprovalCreate,
-    ChannelIngest,
     ChatRequest,
     CommanderAvatarUpload,
     CommanderUpdate,
@@ -388,21 +387,6 @@ def channel_stats(refresh: bool = False):
     return channel.get_channel_stats(force=refresh)
 
 
-@app.post("/api/channel/ingest")
-def channel_ingest(payload: ChannelIngest, x_admin_token: str = Header(default="")):
-    """Accept a channel snapshot pushed by an outside agent (YouTube blocks this server)."""
-    expected = os.getenv("CHANNEL_INGEST_TOKEN", "").strip()
-    if not expected:
-        raise HTTPException(status_code=503, detail="Ingest is off: set CHANNEL_INGEST_TOKEN on the server.")
-    if not hmac.compare_digest((x_admin_token or "").strip(), expected):
-        raise HTTPException(status_code=401, detail="Bad admin token")
-    try:
-        return channel.ingest_snapshot(payload.model_dump(exclude_none=True))
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
-
-
-# ---- Multi-Hall 3D Base ----
 @app.get("/api/halls")
 def list_halls():
     with db.connect() as conn:
