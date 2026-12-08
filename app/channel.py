@@ -390,7 +390,8 @@ def agent_brief(max_videos=8):
     lines.append(
         "Use only these numbers when you talk about the channel, and quote the fetch time. "
         "A figure listed here is current and safe to state; only say one is unavailable when it is missing "
-        "from this brief."
+        "from this brief. Any channel numbers in your memory, in earlier messages or in the logs are older "
+        "than this brief: when they disagree, use the numbers above and say the brief is the newer reading."
         "Watch time, average view duration, retention, traffic sources, revenue, impressions and "
         "real-time per-minute figures are NOT in the office data: if you are asked for one, say plainly "
         "that it is not available here and say what is, instead of estimating or inventing a number."
