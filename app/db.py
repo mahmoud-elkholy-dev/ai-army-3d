@@ -390,6 +390,25 @@ def channel_history(hours=168, limit=600):
     return [dict(r) for r in rows]
 
 
+def upsert_channel_memory(content: str) -> None:
+    """Keep one global memory row holding the current channel figures."""
+    with _lock, connect() as conn:
+        row = conn.execute(
+            "SELECT id FROM memory_items WHERE tags LIKE '%channel-live%' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if row:
+            conn.execute(
+                "UPDATE memory_items SET content=?, updated_at=datetime('now') WHERE id=?",
+                (content, row["id"]),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO memory_items (scope, agent_id, category, content, tags, importance) "
+                "VALUES ('global', NULL, 'channel', ?, 'channel-live', 3)",
+                (content,),
+            )
+
+
 def save_channel_feed(payload_json: str) -> None:
     """Store the newest pushed channel feed (channel meta + recent uploads)."""
     with _lock, connect() as conn:
