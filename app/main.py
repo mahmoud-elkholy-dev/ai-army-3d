@@ -7,6 +7,8 @@ import base64
 import hmac
 import os
 import re
+import tempfile
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -15,11 +17,11 @@ try:
 except ImportError:
     def load_dotenv(*_a, **_kw):
         return False
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import channel, db, memory, orchestrator, telegram_hub
+from app import channel, db, memory, orchestrator, telegram_hub, youtube
 from app.llm import SUPPORTED_PROVIDERS
 from app.models import (
     AgentCreate,
@@ -582,6 +584,118 @@ def delete_connection(conn_id: int):
     with db.connect() as conn:
         conn.execute("DELETE FROM tool_connections WHERE id=?", (conn_id,))
     return {"deleted": conn_id}
+
+
+# ---- YouTube channel link (upload + analytics) ----
+def _require_admin(request: Request) -> None:
+    """Uploads and deletions change the channel, so they need the office admin token."""
+    expected = youtube.admin_token()
+    if not expected:
+        raise HTTPException(status_code=503, detail="Admin token is not set on this server")
+    given = request.headers.get("x-office-token") or request.headers.get("x-admin-token") or ""
+    if not hmac.compare_digest(given.strip(), expected):
+        raise HTTPException(status_code=401, detail="Bad or missing X-Office-Token")
+
+
+def _redirect_uri(request: Request) -> str:
+    return str(request.base_url).rstrip("/") + "/oauth2callback"
+
+
+@app.get("/api/youtube/status")
+def youtube_status():
+    return youtube.status()
+
+
+@app.get("/api/youtube/oauth/start")
+def youtube_oauth_start(request: Request):
+    try:
+        return RedirectResponse(youtube.auth_url(_redirect_uri(request)))
+    except youtube.YouTubeError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+
+
+@app.get("/oauth2callback")
+def youtube_oauth_callback(request: Request, code: str = "", error: str = "", state: str = ""):
+    if error:
+        return HTMLResponse(f"<h1>Consent was refused</h1><p>{error}</p>", status_code=400)
+    if not code:
+        raise HTTPException(status_code=400, detail="Missing code")
+    try:
+        youtube.exchange_code(code, _redirect_uri(request))
+    except youtube.YouTubeError as e:
+        return HTMLResponse(f"<h1>The channel link failed</h1><p>{e}</p>", status_code=400)
+    channel = (youtube.status().get("channel") or {})
+    return HTMLResponse(
+        "<h1>The channel is connected</h1>"
+        f"<p>{channel.get('title', '')} ({channel.get('id', '')})</p>"
+        "<p>You can close this tab and go back to the office.</p>"
+    )
+
+
+@app.get("/api/youtube/channel")
+def youtube_channel():
+    try:
+        return {"channel": youtube.channel_info(), "recent": youtube.recent_videos(5)}
+    except youtube.YouTubeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+@app.get("/api/youtube/analytics")
+def youtube_analytics(days: int = 28, dimensions: str = ""):
+    try:
+        return youtube.analytics(days=days, dimensions=dimensions)
+    except youtube.YouTubeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+@app.post("/api/youtube/upload")
+async def youtube_upload(request: Request, title: str = "", privacy: str = "private", description: str = ""):
+    """Upload one video: the raw video bytes are the request body."""
+    _require_admin(request)
+    body = await request.body()
+    if not body:
+        raise HTTPException(status_code=400, detail="Empty body: send the video bytes as the request body")
+    tmp = Path(tempfile.gettempdir()) / f"yt-upload-{int(time.time() * 1000)}.mp4"
+    tmp.write_bytes(body)
+    try:
+        return youtube.upload_video(str(tmp), title=title or tmp.stem, description=description, privacy=privacy)
+    except youtube.YouTubeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@app.delete("/api/youtube/video/{video_id}")
+def youtube_delete(video_id: str, request: Request):
+    _require_admin(request)
+    try:
+        return youtube.delete_video(video_id)
+    except youtube.YouTubeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+# ---- Public privacy notice (needed for the Google OAuth consent screen) ----
+PRIVACY_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>AI ARMY Office — Privacy</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>body{font-family:system-ui,sans-serif;max-width:44rem;margin:3rem auto;padding:0 1rem;line-height:1.6;color:#111}h1{font-size:1.4rem}</style>
+</head><body>
+<h1>AI ARMY Office — Privacy</h1>
+<p>AI ARMY Office is a private dashboard that Mahmoud Elkholy runs for his own YouTube channel. It is not a public service and it has no other users.</p>
+<h2>What it stores</h2>
+<p>Agents, tasks, notes and settings are kept in a local database on the server that hosts the app (PythonAnywhere). If the channel owner connects his Google account, the app stores an OAuth refresh token so it can act on that channel without asking him to sign in each time.</p>
+<h2>What it does with YouTube data</h2>
+<p>With that connection the app uploads videos the owner chooses, and reads the channel's public statistics and its YouTube Analytics reports so the dashboard can show real numbers. Nothing is sold, and no data is shared with third parties. The app does not read any other Google service.</p>
+<h2>Removing access</h2>
+<p>The owner can revoke the app's access at any time at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>, which deletes the grant on Google's side.</p>
+<h2>Contact</h2>
+<p>marshelkholyo@gmail.com</p>
+</body></html>"""
+
+
+@app.get("/privacy")
+def privacy():
+    return HTMLResponse(PRIVACY_HTML)
 
 
 # ---- Dashboard (static) ----
