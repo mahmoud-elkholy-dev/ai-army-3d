@@ -88,7 +88,8 @@ async function loadStats() {
   badge.style.display = s.pending_approvals > 0 ? 'inline-block' : 'none';
   badge.textContent = s.pending_approvals;
 
-  document.getElementById('kpiGrid').innerHTML = `
+  const kpiGrid = document.getElementById('kpiGrid');
+  if (kpiGrid) kpiGrid.innerHTML = `
     <div class="kpi"><div class="label">👥 Agents</div><div class="val">${s.agents}</div><div class="sub">1 Leader + ${Math.max(0, s.agents - 1)} Specialists</div></div>
     <div class="kpi"><div class="label">🧠 Unified Memory</div><div class="val">${s.memories}</div><div class="sub">FTS5 Searchable</div></div>
     <div class="kpi"><div class="label">📋 Tasks</div><div class="val">${s.tasks}</div><div class="sub">Attention Board</div></div>
@@ -99,10 +100,12 @@ async function loadStats() {
 
 async function loadCommander() {
   const c = await api('/api/commander');
-  document.getElementById('commanderName').textContent = c.name || 'القائد الأعلى';
-  document.getElementById('commanderTitle').textContent = c.title || 'Supreme Commander';
+  const cName = document.getElementById('commanderName');
+  if (cName) cName.textContent = c.name || 'القائد الأعلى';
+  const cTitle = document.getElementById('commanderTitle');
+  if (cTitle) cTitle.textContent = c.title || 'Supreme Commander';
   const box = document.getElementById('commanderAvatarBox');
-  if (c.avatar_url) {
+  if (box && c.avatar_url) {
     box.innerHTML = `<img src="${esc(c.avatar_url)}?t=${Date.now()}" style="width:100%;height:100%;object-fit:cover">`;
     if (window.Army3D) window.Army3D.setCommanderAvatar(c.avatar_url);
   }
