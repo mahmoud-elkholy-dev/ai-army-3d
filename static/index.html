@@ -49,6 +49,49 @@
     <main class="content">
       <!-- 1. OVERVIEW -->
       <section class="view active" id="view-overview">
+        <div class="card channel-panel" id="channelPanel">
+          <div class="cp-head">
+            <div class="cp-head-text">
+              <div class="cp-kicker">CHANNEL LIVE</div>
+              <div class="cp-title" id="cpTitle">The Returning Almanac</div>
+              <div class="cp-meta" id="cpMeta">—</div>
+            </div>
+            <div class="cp-badge" id="cpBadge"><span class="dot"></span><span id="cpBadgeText">LIVE</span></div>
+          </div>
+          <div class="cp-hero">
+            <div class="cp-stat">
+              <div class="cp-num" id="cpSubs">—</div>
+              <div class="cp-label">مشتركين · Subscribers</div>
+            </div>
+            <div class="cp-stat">
+              <div class="cp-num" id="cpViews">—</div>
+              <div class="cp-label">مشاهدات · Total views</div>
+            </div>
+            <div class="cp-stat">
+              <div class="cp-num" id="cpVideos">—</div>
+              <div class="cp-label">فيديوهات · Videos</div>
+            </div>
+          </div>
+          <div class="cp-section" id="cpWindowLabel">آخر 28 يوم · Last 28 days</div>
+          <div class="cp-grid" id="cpAnalytics"></div>
+          <div class="cp-section">أحدث الرفعات · Latest uploads</div>
+          <div class="cp-uploads" id="cpUploads"></div>
+        </div>
+
+        <div class="card controls-card" id="controlsCard">
+          <h2>🎛️ <span data-i18n="controlsTitle">القاعات والمحادثة</span></h2>
+          <div class="row" id="hallTabs" style="margin-bottom:12px"></div>
+          <div id="chatLog" class="chat-box"></div>
+          <div class="row chat-input-row" style="margin-top:10px">
+            <input id="chatInput" style="flex:1" placeholder="اكتب أمرك للريس… / Message the leader…" onkeydown="if(event.key==='Enter')sendChat()">
+            <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer">
+              <input type="checkbox" id="verifyToggle" style="width:auto">
+              <span data-i18n="verifyLabel">تحقق متقاطع</span>
+            </label>
+            <button class="btn" onclick="sendChat()" data-i18n="send">إرسال</button>
+          </div>
+        </div>
+
         <div class="commander-bar">
           <div class="commander-avatar" id="commanderAvatarBox">🎖️</div>
           <div style="flex:1">
@@ -70,7 +113,6 @@
               <button class="btn ghost" onclick="addHallPrompt()">＋ قاعة جديدة</button>
             </span>
           </h2>
-          <div class="row" id="hallTabs" style="margin-bottom:12px"></div>
           <div class="army3d-stage" id="army3dStage">
             <div class="army3d-labels" id="army3dLabels"></div>
             <div class="army3d-hud">
@@ -89,18 +131,6 @@
           </div>
         </div>
 
-        <div class="card">
-          <h2>💬 <span data-i18n="chatTitle">محادثة مع الريس (بالميموري الموحد)</span></h2>
-          <div id="chatLog" class="chat-box"></div>
-          <div class="row" style="margin-top:10px">
-            <input id="chatInput" style="flex:1" placeholder="اكتب أمرك للريس… / Message the leader…" onkeydown="if(event.key==='Enter')sendChat()">
-            <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer">
-              <input type="checkbox" id="verifyToggle" style="width:auto">
-              <span data-i18n="verifyLabel">تحقق متقاطع</span>
-            </label>
-            <button class="btn" onclick="sendChat()" data-i18n="send">إرسال</button>
-          </div>
-        </div>
       </section>
 
       <!-- 2. AGENTS & ORG -->
