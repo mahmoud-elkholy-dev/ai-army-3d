@@ -10,6 +10,7 @@ function inHall(a, hid) {
 let channelData = null;
 let selectedAgentId = null;
 let selectedMode = 'lead'; // lead | hall | agent
+let openTasks = {};
 
 const I18N = {
   ar: {
@@ -326,6 +327,11 @@ async function exportSingleDb() {
 // Kanban
 async function loadTasks() {
   const ts = await api('/api/tasks');
+  openTasks = {};
+  ts.forEach(t => {
+    const id = t.assignee_agent_id;
+    if (id && (t.status === 'working' || t.status === 'waiting') && !openTasks[id]) openTasks[id] = t;
+  });
   const cols = { waiting: [], working: [], done: [], failed: [] };
   ts.forEach(t => (cols[t.status] || cols.waiting).push(t));
   document.getElementById('kanbanBoard').innerHTML = Object.entries(cols).map(([k, list]) => `
@@ -426,7 +432,9 @@ function renderRoster() {
     const working = a.working ? ' working' : '';
     return '<button class="agent-chip' + (on ? ' on' : '') + working + '" onclick="pickAgent(' + id + ')">' +
       '<span class="ac-name">' + esc(a.name) + '</span>' +
-      '<span class="ac-rank">' + esc(a.rank || '') + (a.is_leader ? ' ⭐' : '') + '</span></button>';
+      '<span class="ac-rank">' + esc(a.rank || '') + (a.is_leader ? ' ⭐' : '') + '</span>' +
+      (openTasks[id] ? '<span class="ac-task" title="' + esc(a.role || '') + '">' + esc(String(openTasks[id].title).slice(0, 34)) + '</span>' : '') +
+      '</button>';
   }).join('');
   box.innerHTML = hallView ? options + '<span class="roster-sep"></span>' + chips : chips;
   const lbl = document.getElementById('rosterLabel');
