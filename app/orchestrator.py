@@ -10,6 +10,15 @@ HANDOFF_RE = re.compile(r"HANDOFF:\s*@?([\w\-]+)\s*\|\s*(.+)", re.IGNORECASE)
 REMEMBER_RE = re.compile(r"\[REMEMBER:\s*(.+?)\]", re.IGNORECASE)
 
 
+def _strip_directives(text: str) -> str:
+    """Remove HANDOFF / [REMEMBER: ...] machine lines from text a person will read."""
+    t = HANDOFF_RE.sub("", text or "")
+    t = REMEMBER_RE.sub("", t)
+    t = re.sub(r"[ \t]+$", "", t, flags=re.MULTILINE)
+    t = re.sub(r"\n{3,}", "\n\n", t)
+    return t.strip()
+
+
 def _load_agent(conn, agent_id: Optional[int]) -> Optional[dict]:
     if agent_id is not None:
         row = conn.execute("SELECT * FROM agents WHERE id = ?", (agent_id,)).fetchone()
@@ -101,8 +110,12 @@ async def run_turn(
         roster = "\n".join(f"- @{s['name']} ({s['role']})" for s in specialists)
         parts.append(
             label + "\n" + roster + "\n"
-            "To delegate work, include a line: HANDOFF: @AgentName | <subtask>\n"
-            "Only these agents exist for this conversation."
+            "Answer the user yourself first, in your own words, using your own research and thinking.\n"
+            "Then decide whether a specialist is genuinely needed. If one is, pick the single best fit from the roster above and hand the work to that one only, with exactly one line:\n"
+            "HANDOFF: @AgentName | <subtask>\n"
+            "In your visible reply, say in your own words why you picked that specialist, so the person can see the decision.\n"
+            "Never list the roster back to the user, never hand off to more than one specialist for one request, and never hand off work you can do yourself.\n"
+            "Only these agents exist for this conversation. The HANDOFF line is removed before the user sees your reply."
         )
     if ctx:
         parts.append(ctx)
@@ -170,7 +183,10 @@ async def run_turn(
                 (spec["id"], spec_res["provider"], spec_res["model"], spec_res.get("tokens", 0), spec_res.get("cost_usd", 0.0)),
             )
         handoffs.append({"agent": spec["name"], "agent_id": spec["id"], "from_id": agent["id"],
-                         "task_id": task_id, "reply": spec_res["content"]})
+                         "task_id": task_id, "reply": _strip_directives(spec_res["content"])})
+
+    # 4b. Strip machine directives so the visible reply is only what the agent said
+    reply_text = _strip_directives(reply_text)
 
     # 5. Optional Cross-Model Peer Verification
     verification = None
