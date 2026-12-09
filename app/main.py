@@ -789,20 +789,69 @@ def youtube_analytics(days: int = 28, dimensions: str = ""):
 
 
 @app.post("/api/youtube/upload")
-async def youtube_upload(request: Request, title: str = "", privacy: str = "private", description: str = ""):
-    """Upload one video: the raw video bytes are the request body."""
+async def youtube_upload(
+    request: Request,
+    title: str = "",
+    privacy: str = "private",
+    description: str = "",
+    tags: str = "",
+    category_id: str = "24",
+    publish_at: str = "",
+    default_language: str = "",
+    made_for_kids: bool = False,
+):
+    """Upload one video: the raw video bytes are the request body.
+
+    Optional query fields: title, description, privacy (private/unlisted/public),
+    tags (comma separated), category_id, publish_at (ISO 8601, schedules a public
+    release), default_language, made_for_kids.
+    """
     _require_admin(request)
-    body = await request.body()
-    if not body:
-        raise HTTPException(status_code=400, detail="Empty body: send the video bytes as the request body")
     tmp = Path(tempfile.gettempdir()) / f"yt-upload-{int(time.time() * 1000)}.mp4"
-    tmp.write_bytes(body)
+    size = 0
     try:
-        return youtube.upload_video(str(tmp), title=title or tmp.stem, description=description, privacy=privacy)
+        with tmp.open("wb") as out:
+            async for chunk in request.stream():
+                out.write(chunk)
+                size += len(chunk)
+        if not size:
+            raise HTTPException(status_code=400, detail="Empty body: send the video bytes as the request body")
+        return youtube.upload_video(
+            str(tmp),
+            title=title or tmp.stem,
+            description=description,
+            privacy=privacy,
+            tags=[t.strip() for t in tags.split(",") if t.strip()],
+            category_id=category_id or "24",
+            publish_at=publish_at,
+            default_language=default_language,
+            made_for_kids=made_for_kids,
+        )
     except youtube.YouTubeError as e:
         raise HTTPException(status_code=409, detail=str(e))
     finally:
         tmp.unlink(missing_ok=True)
+
+
+@app.get("/api/youtube/video/{video_id}")
+def youtube_video_row(video_id: str):
+    """Read one video back, including its scheduled publish time."""
+    try:
+        return youtube.video_row(video_id)
+    except youtube.YouTubeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+@app.post("/api/youtube/video/{video_id}/schedule")
+def youtube_video_schedule(video_id: str, request: Request, publish_at: str = ""):
+    """Set publishAt on an uploaded private video."""
+    _require_admin(request)
+    if not publish_at:
+        raise HTTPException(status_code=400, detail="publish_at is required, ISO 8601 such as 2026-12-09T23:05:00Z")
+    try:
+        return youtube.schedule_video(video_id, publish_at)
+    except youtube.YouTubeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
 
 @app.delete("/api/youtube/video/{video_id}")
