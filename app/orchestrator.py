@@ -71,6 +71,95 @@ def _hall_lead_id(conn, hall_id: int) -> Optional[int]:
     return rows[0]["id"]
 
 
+async def run_hall(
+    message: str,
+    hall_id: int,
+    channel: str = "dashboard",
+    session_id: Optional[int] = None,
+) -> dict:
+    """Whole hall answers: one reply per agent in the hall, the hall lead first."""
+    with db.connect() as conn:
+        hall = conn.execute("SELECT * FROM halls WHERE id = ?", (hall_id,)).fetchone()
+        rows = [dict(r) for r in conn.execute(
+            "SELECT id, name, rank, is_leader FROM agents WHERE hall_id = ?", (hall_id,)
+        ).fetchall()]
+        if not rows:
+            raise ValueError(f"Hall {hall_id} has no agents")
+        lead_id = hall["lead_agent_id"] if hall else None
+        conn.execute(
+            "INSERT INTO logs (agent_id, session_id, channel, role, content) VALUES (?,?,?,?,?)",
+            (None, session_id, channel, "user", message),
+        )
+
+    def order(r):
+        if lead_id and r["id"] == lead_id:
+            return (0, 0, r["id"])
+        return (1, RANK_ORDER.get((r.get("rank") or "").strip().lower(), 9), r["id"])
+
+    rows.sort(key=order)
+    replies = []
+    tokens = 0
+    cost = 0.0
+    for meta in rows:
+        with db.connect() as conn:
+            agent = _load_agent(conn, meta["id"])
+        if not agent:
+            continue
+        parts = [agent.get("system_prompt") or f"You are {agent['name']}, role: {agent.get('role') or ''}."]
+        if agent.get("personality"):
+            parts.append(f"Personality: {agent['personality']}")
+        parts.append(
+            "The whole hall is answering this message. Reply with your own part only, in your own words, "
+            "briefly. Do not speak for anyone else and do not list the other agents."
+        )
+        try:
+            brief = channel_telemetry.agent_brief()
+            if brief:
+                parts.append(brief)
+        except Exception:
+            pass
+        sys_prompt = "\n\n".join(p for p in parts if p)
+        res = await llm_chat(
+            dict(agent, system_prompt=sys_prompt),
+            [{"role": "user", "content": message}],
+            custom_base_url=os.getenv("CUSTOM_BASE_URL", ""),
+        )
+        text = _strip_directives(res["content"])
+        tokens += res.get("tokens", 0)
+        cost += res.get("cost_usd", 0.0)
+        with db.connect() as conn:
+            conn.execute(
+                "INSERT INTO logs (agent_id, session_id, channel, role, content) VALUES (?,?,?,?,?)",
+                (agent["id"], session_id, channel, "assistant", text),
+            )
+            conn.execute(
+                "INSERT INTO usage (agent_id, provider, model, tokens, cost_usd) VALUES (?,?,?,?,?)",
+                (agent["id"], res["provider"], res["model"], res.get("tokens", 0), res.get("cost_usd", 0.0)),
+            )
+        replies.append({
+            "agent": agent["name"],
+            "agent_id": agent["id"],
+            "reply": text,
+            "provider": res["provider"],
+            "model": res["model"],
+        })
+
+    lead = replies[0] if replies else None
+    return {
+        "agent": {"id": lead["agent_id"], "name": lead["agent"]} if lead else None,
+        "reply": lead["reply"] if lead else "",
+        "provider": lead["provider"] if lead else "",
+        "model": lead["model"] if lead else "",
+        "tokens": tokens,
+        "cost_usd": cost,
+        "failover_used": False,
+        "handoffs": [],
+        "saved_memories": [],
+        "verification": None,
+        "hall_replies": replies,
+    }
+
+
 async def run_turn(
     message: str,
     agent_id: Optional[int] = None,
