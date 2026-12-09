@@ -107,6 +107,14 @@ class TaskStatus(BaseModel):
     status: str = Field(pattern="^(waiting|working|done|failed)$")
 
 
+class TaskEdit(BaseModel):
+    """Any subset of a task's fields. Only what is sent gets written."""
+    status: Optional[str] = Field(default=None, pattern="^(waiting|working|done|failed)$")
+    title: Optional[str] = None
+    description: Optional[str] = None
+    assignee_agent_id: Optional[int] = None
+
+
 class LogCreate(BaseModel):
     agent_id: Optional[int] = None
     session_id: Optional[int] = None
