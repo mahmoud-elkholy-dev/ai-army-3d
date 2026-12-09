@@ -1,6 +1,6 @@
 """Unified Agent Office — FastAPI backend.
 
-Single SQLite DB (`office.db` WAL + FTS5), Unified Memory, Leader-first Orchestrator,
+Single SQLite DB (`office.db` DELETE journal + FTS5), Unified Memory, Leader-first Orchestrator,
 Quota Relay, Approvals, Attention Board (Kanban), and Live Dashboard.
 """
 import base64
@@ -338,6 +338,27 @@ def create_log(payload: LogCreate):
         )
         row = conn.execute("SELECT * FROM logs WHERE id=?", (cur.lastrowid,)).fetchone()
     return dict(row)
+
+
+@app.delete("/api/logs/{log_id}")
+def delete_log(log_id: int):
+    with db.connect() as conn:
+        if not conn.execute("SELECT id FROM logs WHERE id=?", (log_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Log not found")
+        conn.execute("DELETE FROM logs WHERE id=?", (log_id,))
+    return {"deleted": [log_id], "missing": []}
+
+
+@app.delete("/api/logs")
+def delete_logs(ids: str = ""):
+    wanted = [int(x) for x in ids.replace(" ", "").split(",") if x.strip().isdigit()]
+    if not wanted:
+        raise HTTPException(status_code=400, detail="Pass ids=1,2,3")
+    marks = ",".join("?" for _ in wanted)
+    with db.connect() as conn:
+        found = [r["id"] for r in conn.execute(f"SELECT id FROM logs WHERE id IN ({marks})", wanted).fetchall()]
+        conn.execute(f"DELETE FROM logs WHERE id IN ({marks})", wanted)
+    return {"deleted": found, "missing": [i for i in wanted if i not in found]}
 
 
 # ---- Approvals ----
