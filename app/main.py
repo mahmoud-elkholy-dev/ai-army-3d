@@ -32,6 +32,7 @@ from app.models import (
     CommanderUpdate,
     HallCreate,
     HallLeadUpdate,
+    HallMemberAdd,
     HubSettingsUpdate,
     LogCreate,
     MemoryCreate,
@@ -134,7 +135,13 @@ def db_export():
 def list_agents():
     with db.connect() as conn:
         rows = conn.execute("SELECT * FROM agents ORDER BY is_leader DESC, id").fetchall()
-    return [db.row_to_dict(r) for r in rows]
+        halls_of = db.hall_ids_by_agent(conn)
+    out = []
+    for r in rows:
+        d = db.row_to_dict(r)
+        d["hall_ids"] = halls_of.get(d["id"], [])
+        out.append(d)
+    return out
 
 
 @app.post("/api/agents", status_code=201)
@@ -163,6 +170,8 @@ def create_agent(payload: AgentCreate):
                 ),
             )
             agent_id = cur.lastrowid
+            if payload.hall_id is not None:
+                conn.execute("INSERT OR IGNORE INTO hall_members (agent_id, hall_id) VALUES (?,?)", (agent_id, payload.hall_id))
         except Exception as e:
             raise HTTPException(status_code=400, detail=f"Could not create agent (name must be unique): {e}")
         row = conn.execute("SELECT * FROM agents WHERE id=?", (agent_id,)).fetchone()
@@ -189,8 +198,14 @@ def update_agent(agent_id: int, payload: AgentUpdate):
     with db.connect() as conn:
         if not conn.execute("SELECT id FROM agents WHERE id=?", (agent_id,)).fetchone():
             raise HTTPException(status_code=404, detail="Agent not found")
+        old_hall = conn.execute("SELECT hall_id FROM agents WHERE id=?", (agent_id,)).fetchone()["hall_id"]
         sets = ", ".join(f"{k}=?" for k in fields)
         conn.execute(f"UPDATE agents SET {sets} WHERE id=?", (*fields.values(), agent_id))
+        if "hall_id" in fields and fields["hall_id"] != old_hall:
+            # Moving the primary hall: leave the old one, join the new one. Other memberships stay.
+            if old_hall is not None:
+                conn.execute("DELETE FROM hall_members WHERE agent_id=? AND hall_id=?", (agent_id, old_hall))
+            conn.execute("INSERT OR IGNORE INTO hall_members (agent_id, hall_id) VALUES (?,?)", (agent_id, fields["hall_id"]))
         row = conn.execute("SELECT * FROM agents WHERE id=?", (agent_id,)).fetchone()
     return db.row_to_dict(row)
 
@@ -372,11 +387,12 @@ def reject(approval_id: int):
 async def chat(payload: ChatRequest):
     if payload.agent_id is not None and payload.hall_id is not None:
         with db.connect() as conn:
-            row = conn.execute("SELECT hall_id FROM agents WHERE id=?", (payload.agent_id,)).fetchone()
+            row = conn.execute("SELECT id FROM agents WHERE id=?", (payload.agent_id,)).fetchone()
+            member = row is not None and db.in_hall(conn, payload.agent_id, payload.hall_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Agent not found")
-        if row["hall_id"] != payload.hall_id:
-            raise HTTPException(status_code=400, detail="That agent is not in this hall")
+        if not member:
+            raise HTTPException(status_code=400, detail="That agent is not a member of this hall")
     if payload.mode == "hall" and payload.hall_id is None:
         raise HTTPException(status_code=400, detail="Whole-hall mode needs a hall_id")
     try:
@@ -425,7 +441,8 @@ def channel_stats(refresh: bool = False):
 def list_halls():
     with db.connect() as conn:
         rows = [dict(r) for r in conn.execute(
-            "SELECT h.*, (SELECT COUNT(*) FROM agents a WHERE a.hall_id = h.id) AS soldier_count "
+            "SELECT h.*, (SELECT COUNT(*) FROM agents a WHERE a.hall_id = h.id OR a.id IN "
+            "(SELECT agent_id FROM hall_members m WHERE m.hall_id = h.id)) AS soldier_count "
             "FROM halls h ORDER BY h.id"
         ).fetchall()]
         for r in rows:
@@ -444,14 +461,40 @@ def set_hall_lead(hall_id: int, payload: HallLeadUpdate):
         if not conn.execute("SELECT id FROM halls WHERE id=?", (hall_id,)).fetchone():
             raise HTTPException(status_code=404, detail="Hall not found")
         if payload.agent_id is not None:
-            row = conn.execute("SELECT hall_id FROM agents WHERE id=?", (payload.agent_id,)).fetchone()
+            row = conn.execute("SELECT id FROM agents WHERE id=?", (payload.agent_id,)).fetchone()
             if not row:
                 raise HTTPException(status_code=404, detail="Agent not found")
-            if row["hall_id"] != hall_id:
-                raise HTTPException(status_code=400, detail="That agent is not in this hall")
+            if not db.in_hall(conn, payload.agent_id, hall_id):
+                raise HTTPException(status_code=400, detail="That agent is not a member of this hall")
         conn.execute("UPDATE halls SET lead_agent_id=? WHERE id=?", (payload.agent_id, hall_id))
         row = conn.execute("SELECT * FROM halls WHERE id=?", (hall_id,)).fetchone()
     return dict(row)
+
+
+@app.post("/api/halls/{hall_id}/members")
+def add_hall_member(hall_id: int, payload: HallMemberAdd):
+    with db.connect() as conn:
+        if not conn.execute("SELECT id FROM halls WHERE id=?", (hall_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Hall not found")
+        if not conn.execute("SELECT id FROM agents WHERE id=?", (payload.agent_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Agent not found")
+        conn.execute("INSERT OR IGNORE INTO hall_members (agent_id, hall_id) VALUES (?,?)", (payload.agent_id, hall_id))
+        halls_of = db.hall_ids_by_agent(conn)
+    return {"agent_id": payload.agent_id, "hall_ids": halls_of.get(payload.agent_id, [])}
+
+
+@app.delete("/api/halls/{hall_id}/members/{agent_id}")
+def remove_hall_member(hall_id: int, agent_id: int):
+    with db.connect() as conn:
+        row = conn.execute("SELECT hall_id FROM agents WHERE id=?", (agent_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Agent not found")
+        if row["hall_id"] == hall_id:
+            raise HTTPException(status_code=400, detail="That is the agent's primary hall; move the agent instead")
+        conn.execute("DELETE FROM hall_members WHERE agent_id=? AND hall_id=?", (agent_id, hall_id))
+        conn.execute("UPDATE halls SET lead_agent_id=NULL WHERE id=? AND lead_agent_id=?", (hall_id, agent_id))
+        halls_of = db.hall_ids_by_agent(conn)
+    return {"agent_id": agent_id, "hall_ids": halls_of.get(agent_id, [])}
 
 
 @app.post("/api/halls", status_code=201)
