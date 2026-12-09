@@ -281,8 +281,8 @@ async def run_turn(
             task_id = cur.lastrowid
             conn.execute(
                 "INSERT INTO logs (agent_id, session_id, channel, role, content) VALUES (?,?,?,?,?)",
-                (agent["id"], session_id, channel, "system",
-                 f"{agent['name']} assigned task #{task_id} to {spec['name']}: {subtask.strip()[:120]}"),
+                (agent["id"], session_id, channel, "tool",
+                 f"assigned task #{task_id} → {spec['name']}: {subtask.strip()[:120]}"),
             )
             spec_full = _load_agent(conn, spec["id"])
         spec_res = await llm_chat(
@@ -347,4 +347,4 @@ async def run_turn(
         "handoffs": handoffs,
         "saved_memories": saved_memories,
         "verification": verification,
-    }
+        }
