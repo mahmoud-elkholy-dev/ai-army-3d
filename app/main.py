@@ -18,7 +18,7 @@ except ImportError:
     def load_dotenv(*_a, **_kw):
         return False
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import channel, db, memory, orchestrator, telegram_hub, youtube
@@ -48,6 +48,20 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 
 app = FastAPI(title="AI ARMY — Military Command Base", version="3.0.0")
+
+
+@app.middleware("http")
+async def office_gate(request: Request, call_next):
+    """One token for the whole office. Everything under /api is private except health."""
+    path = request.url.path
+    if path.startswith("/api/") and path != "/api/health":
+        expected = youtube.admin_token()
+        given = (request.headers.get("x-office-token") or request.headers.get("x-admin-token") or "").strip()
+        if not expected:
+            return JSONResponse({"detail": "Office token is not set on this server"}, status_code=503)
+        if not hmac.compare_digest(given, expected):
+            return JSONResponse({"detail": "Bad or missing X-Office-Token"}, status_code=401)
+    return await call_next(request)
 db.init_db()
 UPLOADS_DIR = STATIC_DIR / "uploads"
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
