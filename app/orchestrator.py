@@ -189,6 +189,13 @@ async def run_turn(
     # 4b. Strip machine directives so the visible reply is only what the agent said
     reply_text = _strip_directives(reply_text)
 
+    # 4c. Persist the leader's own reply before any handoff reply, so the chat reads leader first
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO logs (agent_id, session_id, channel, role, content) VALUES (?,?,?,?,?)",
+            (agent["id"], session_id, channel, "assistant", reply_text),
+        )
+
     # 5. Optional Cross-Model Peer Verification
     verification = None
     if verify and specialists:
@@ -213,10 +220,6 @@ async def run_turn(
 
     # 6. Persist primary reply & usage
     with db.connect() as conn:
-        conn.execute(
-            "INSERT INTO logs (agent_id, session_id, channel, role, content) VALUES (?,?,?,?,?)",
-            (agent["id"], session_id, channel, "assistant", reply_text),
-        )
         conn.execute(
             "INSERT INTO usage (agent_id, provider, model, tokens, cost_usd) VALUES (?,?,?,?,?)",
             (agent["id"], result["provider"], result["model"], total_tokens, cost_usd),
