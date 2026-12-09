@@ -10,6 +10,7 @@ One SQLite database (`office.db`) in DELETE journal mode + FTS5 holds:
 - usage (tokens + estimated USD cost)
 """
 import os
+import hmac
 import sqlite3
 import threading
 from datetime import datetime, timedelta, timezone
@@ -202,6 +203,7 @@ def init_db() -> None:
         _ensure_column(conn, "agents", "custom_base_url", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "agents", "rank", "TEXT NOT NULL DEFAULT 'Captain'")
         _ensure_column(conn, "agents", "hall_id", "INTEGER REFERENCES halls(id) ON DELETE SET NULL")
+        _ensure_column(conn, "agents", "office_token", "TEXT NOT NULL DEFAULT ''")
         _ensure_column(conn, "halls", "lead_agent_id", "INTEGER REFERENCES agents(id) ON DELETE SET NULL")
         _ensure_column(conn, "logs", "session_id", "INTEGER REFERENCES sessions(id) ON DELETE SET NULL")
         conn.execute(
@@ -321,10 +323,22 @@ def hall_ids_by_agent(conn) -> dict:
     return out
 
 
+def agent_by_token(conn, token: str):
+    """Resolve an agent credential to its agent id, or None."""
+    if not token:
+        return None
+    for r in conn.execute("SELECT id, office_token FROM agents WHERE office_token != ''").fetchall():
+        if hmac.compare_digest(r["office_token"], token):
+            return r["id"]
+    return None
+
+
 def row_to_dict(row):
     if row is None:
         return None
     d = dict(row)
+    if "office_token" in d:
+        d["office_token_set"] = bool(d.pop("office_token") or "")
     for key in ("api_key", "telegram_bot_token", "encrypted_token", "encrypted_session", "secret_value", "telegram_api_hash"):
         if key in d:
             if d.get(key):
