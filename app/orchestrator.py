@@ -195,6 +195,15 @@ async def run_turn(
     if agent.get("personality"):
         parts.append(f"Personality: {agent['personality']}")
     parts.append("To save an important fact to Unified Memory, include: [REMEMBER: <fact>]")
+    if agent.get("office_token"):
+        office_base = os.getenv("OFFICE_BASE_URL", "https://mahmoudaiarmy.pythonanywhere.com")
+        parts.append(
+            "Office API access: base " + office_base + "/api , header X-Agent-Token: " + agent["office_token"] + "\n"
+            "Allowed for you: GET /api/tasks, /api/agents, /api/halls, /api/logs, /api/memory, /api/channel; "
+            "POST /api/tasks {title, description, assignee_agent_id} to give work to someone; "
+            "PATCH /api/tasks/{id} {status} to move a task (waiting|working|done|failed); "
+            "POST /api/logs {content} to report into the room. Nothing else is allowed for you."
+        )
     if specialists and (agent.get("is_leader") or hall_id is not None):
         label = "Available specialists in this hall:" if hall_id is not None else "Available specialists:"
         roster = "\n".join(f"- @{s['name']} ({s['role']})" for s in specialists)
@@ -213,6 +222,12 @@ async def run_turn(
         brief = channel_telemetry.agent_brief()
         if brief:
             parts.append(brief)
+            with db.connect() as conn:
+                conn.execute(
+                    "INSERT INTO logs (agent_id, session_id, channel, role, content) VALUES (?,?,?,?,?)",
+                    (agent["id"], session_id, channel, "tool",
+                     "tool · channel_stats · " + " ".join(brief.split())[:180]),
+                )
     except Exception:
         pass
 
@@ -264,6 +279,11 @@ async def run_turn(
                 (subtask.strip()[:120], f"Delegated by {agent['name']}", "working", spec["id"]),
             )
             task_id = cur.lastrowid
+            conn.execute(
+                "INSERT INTO logs (agent_id, session_id, channel, role, content) VALUES (?,?,?,?,?)",
+                (agent["id"], session_id, channel, "system",
+                 f"{agent['name']} assigned task #{task_id} to {spec['name']}: {subtask.strip()[:120]}"),
+            )
             spec_full = _load_agent(conn, spec["id"])
         spec_res = await llm_chat(
             spec_full,
