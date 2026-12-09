@@ -3,6 +3,10 @@ let agents = [];
 let providers = [];
 let halls = [];
 let activeHallId = 'all';
+function inHall(a, hid) {
+  const ids = (a.hall_ids && a.hall_ids.length) ? a.hall_ids : [a.hall_id];
+  return ids.some(x => String(x) === String(hid));
+}
 let channelData = null;
 let selectedAgentId = null;
 let selectedMode = 'lead'; // lead | hall | agent
@@ -158,7 +162,7 @@ async function loadHalls() {
 function selectHall(id) {
   activeHallId = id;
   const h = halls.find(x => String(x.id) === String(id));
-  const filtered = id === 'all' ? agents : agents.filter(a => String(a.hall_id) === String(id));
+  const filtered = id === 'all' ? agents : agents.filter(a => inHall(a, id));
   if (window.Army3D) {
     window.Army3D.setHallTheme(h ? h.accent_color : '#22c55e');
     window.Army3D.syncSoldiers(filtered);
@@ -189,7 +193,7 @@ async function loadAgents() {
   const sub = document.getElementById('officeSubtitle');
   if (sub) sub.textContent = `${agents.length} soldiers on duty`;
 
-  const visibleSoldiers = activeHallId === 'all' ? agents : agents.filter(a => String(a.hall_id) === String(activeHallId));
+  const visibleSoldiers = activeHallId === 'all' ? agents : agents.filter(a => inHall(a, activeHallId));
   if (window.Army3D) window.Army3D.syncSoldiers(visibleSoldiers);
 
   const tgBotAgent = document.getElementById('tg-bot-agent');
@@ -389,7 +393,7 @@ async function decide(id, action) {
 // Chat, Logs, Usage
 function hallAgents() {
   if (activeHallId === 'all') return agents;
-  return agents.filter(a => String(a.hall_id) === String(activeHallId));
+  return agents.filter(a => inHall(a, activeHallId));
 }
 
 function renderRoster() {
@@ -402,8 +406,8 @@ function renderRoster() {
     ? Number(hall.lead_id || hall.lead_agent_id) : null;
   const ids = list.map(a => Number(a.id));
   const lead = list.find(a => Number(a.id) === leadId) || list[0];
-  const inHall = activeHallId !== 'all';
-  if (!inHall) selectedMode = 'auto';
+  const hallView = activeHallId !== 'all';
+  if (!hallView) selectedMode = 'auto';
   else if (selectedMode === 'auto') selectedMode = 'lead';
   if (selectedMode === 'agent' && (!selectedAgentId || !ids.includes(Number(selectedAgentId)))) {
     selectedMode = 'lead';
@@ -412,7 +416,7 @@ function renderRoster() {
     '<button class="agent-chip mode' + (selectedMode === mode ? ' on' : '') + '" onclick="pickMode(\'' + mode + '\')">' +
     '<span class="ac-name">' + esc(name) + '</span>' +
     '<span class="ac-rank">' + esc(rank || '') + '</span></button>';
-  const options = inHall
+  const options = hallView
     ? opt('lead', 'قائد القاعة', lead ? lead.name : '') +
       opt('hall', 'كل اللي في القاعة', list.length + ' agents')
     : '';
@@ -424,11 +428,11 @@ function renderRoster() {
       '<span class="ac-name">' + esc(a.name) + '</span>' +
       '<span class="ac-rank">' + esc(a.rank || '') + (a.is_leader ? ' ⭐' : '') + '</span></button>';
   }).join('');
-  box.innerHTML = inHall ? options + '<span class="roster-sep"></span>' + chips : chips;
+  box.innerHTML = hallView ? options + '<span class="roster-sep"></span>' + chips : chips;
   const lbl = document.getElementById('rosterLabel');
   if (lbl) {
     let who = '';
-    if (!inHall) who = '';
+    if (!hallView) who = '';
     else if (selectedMode === 'lead') who = ' — ' + (lead ? lead.name : '');
     else if (selectedMode === 'hall') who = ' — ' + list.length + ' agents';
     else {
@@ -442,7 +446,7 @@ function renderRoster() {
       else if (selectedMode === 'agent') {
         const sel = list.find(a => Number(a.id) === Number(selectedAgentId));
         inp.placeholder = 'اكتب لـ ' + (sel ? sel.name : '') + ' ...Message ' + (sel ? sel.name : '');
-      } else if (inHall) inp.placeholder = 'اكتب لقائد القاعة ...Message the hall lead';
+      } else if (hallView) inp.placeholder = 'اكتب لقائد القاعة ...Message the hall lead';
       else inp.placeholder = 'اكتب أمر للرئيس ...Message the leader';
     }
   }
