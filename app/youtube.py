@@ -341,6 +341,9 @@ def upload_video(
     privacy: str = "private",
     tags: Optional[list] = None,
     category_id: str = "24",
+    publish_at: str = "",
+    default_language: str = "",
+    made_for_kids: bool = False,
 ) -> dict:
     """Upload one video with the resumable protocol and return its id and status."""
     path = Path(file_path)
@@ -348,15 +351,21 @@ def upload_video(
         raise YouTubeError(f"Video file not found: {file_path}")
     privacy = privacy if privacy in {"private", "unlisted", "public"} else "private"
     size = path.stat().st_size
-    metadata = {
-        "snippet": {
-            "title": (title or path.stem)[:100],
-            "description": description or "",
-            "categoryId": category_id,
-            "tags": tags or [],
-        },
-        "status": {"privacyStatus": privacy, "selfDeclaredMadeForKids": False},
+    snippet = {
+        "title": (title or path.stem)[:100],
+        "description": description or "",
+        "categoryId": category_id or "24",
+        "tags": tags or [],
     }
+    if default_language:
+        snippet["defaultLanguage"] = default_language
+        snippet["defaultAudioLanguage"] = default_language
+    status = {"privacyStatus": privacy, "selfDeclaredMadeForKids": bool(made_for_kids)}
+    if publish_at:
+        # A scheduled publish has to sit behind a private video.
+        status["privacyStatus"] = "private"
+        status["publishAt"] = publish_at
+    metadata = {"snippet": snippet, "status": status}
     with httpx.Client(timeout=120) as client:
         start = client.post(
             f"{UPLOAD_API}/videos",
@@ -387,6 +396,10 @@ def upload_video(
         "video_id": body.get("id", ""),
         "title": body.get("snippet", {}).get("title", ""),
         "privacy": body.get("status", {}).get("privacyStatus", ""),
+        "publish_at": body.get("status", {}).get("publishAt", ""),
+        "tags": body.get("snippet", {}).get("tags", []),
+        "category_id": body.get("snippet", {}).get("categoryId", ""),
+        "made_for_kids": body.get("status", {}).get("madeForKids"),
         "upload_status": body.get("status", {}).get("uploadStatus", ""),
     }
 
@@ -397,3 +410,66 @@ def delete_video(video_id: str) -> dict:
     if res.status_code not in (200, 204):
         raise YouTubeError(f"Delete failed ({res.status_code}): {_brief(res)}")
     return {"deleted": video_id}
+
+
+def video_row(video_id: str) -> dict:
+    """Read one video back: the fields that decide whether it is really scheduled."""
+    params = {
+        "id": video_id,
+        "part": "snippet,status,contentDetails,processingDetails,statistics",
+    }
+    with httpx.Client(timeout=30) as client:
+        res = client.get(f"{DATA_API}/videos", params=params, headers=_headers())
+    if res.status_code != 200:
+        raise YouTubeError(f"Read failed ({res.status_code}): {_brief(res)}")
+    items = res.json().get("items") or []
+    if not items:
+        return {"found": False, "video_id": video_id}
+    item = items[0]
+    sn = item.get("snippet", {})
+    st = item.get("status", {})
+    cd = item.get("contentDetails", {})
+    pd = item.get("processingDetails", {})
+    return {
+        "found": True,
+        "video_id": item.get("id", ""),
+        "title": sn.get("title", ""),
+        "description": sn.get("description", ""),
+        "tags": sn.get("tags", []),
+        "category_id": sn.get("categoryId", ""),
+        "default_language": sn.get("defaultLanguage", ""),
+        "published_at": sn.get("publishedAt", ""),
+        "privacy": st.get("privacyStatus", ""),
+        "publish_at": st.get("publishAt", ""),
+        "upload_status": st.get("uploadStatus", ""),
+        "failure_reason": st.get("failureReason", ""),
+        "rejection_reason": st.get("rejectionReason", ""),
+        "made_for_kids": st.get("madeForKids"),
+        "embeddable": st.get("embeddable"),
+        "processing": pd.get("processingStatus", ""),
+        "duration": cd.get("duration", ""),
+        "definition": cd.get("definition", ""),
+        "views": item.get("statistics", {}).get("viewCount", "0"),
+        "url": f"https://www.youtube.com/watch?v={item.get('id', '')}",
+    }
+
+
+def schedule_video(video_id: str, publish_at: str) -> dict:
+    """Set publishAt on an already uploaded private video."""
+    body = {"id": video_id, "status": {"privacyStatus": "private", "publishAt": publish_at}}
+    with httpx.Client(timeout=30) as client:
+        res = client.put(
+            f"{DATA_API}/videos",
+            params={"part": "status"},
+            headers={**_headers(), "Content-Type": "application/json; charset=UTF-8"},
+            content=json.dumps(body).encode(),
+        )
+    if res.status_code not in (200, 201):
+        raise YouTubeError(f"Schedule failed ({res.status_code}): {_brief(res)}")
+    out = res.json()
+    return {
+        "video_id": out.get("id", video_id),
+        "privacy": out.get("status", {}).get("privacyStatus", ""),
+        "publish_at": out.get("status", {}).get("publishAt", ""),
+        "upload_status": out.get("status", {}).get("uploadStatus", ""),
+    }
