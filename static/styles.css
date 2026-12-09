@@ -483,3 +483,14 @@ th { color: var(--muted); font-size: 12px; }
 #hallTabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 #hallTabs::-webkit-scrollbar { display: none; }
 #hallTabs .btn { flex: 0 0 auto; white-space: nowrap; }
+
+/* ---- Locked office ---- */
+#lockScreen { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 30%, #0b1a12, #050a10 70%); padding: 24px; }
+#lockScreen[hidden] { display: none; }
+.lock-card { max-width: 420px; text-align: center; border: 1px solid var(--border); border-radius: 16px;
+  padding: 28px 22px; background: rgba(255,255,255,.03); }
+.lock-icon { font-size: 40px; margin-bottom: 8px; }
+.lock-card h1 { font-size: 20px; margin: 6px 0 10px; }
+.lock-card p { color: var(--muted); font-size: 14px; line-height: 1.7; margin: 6px 0; }
+.lock-card .lock-en { font-size: 12.5px; opacity: .8; }
