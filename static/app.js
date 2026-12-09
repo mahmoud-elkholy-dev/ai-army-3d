@@ -452,7 +452,8 @@ async function loadLogs() {
   document.getElementById('logsList').innerHTML = ls.map(l => `
     <div class="msg ${esc(l.role)}"><b>[${esc(l.channel)}] ${esc(l.agent_name || l.role)}:</b> ${esc(l.content)}</div>
   `).join('');
-  const chat = ls.filter(l => l.channel === 'dashboard' && l.role !== 'system').slice(0, 12).reverse();
+  const chat = ls.filter(l => l.channel === 'dashboard' && l.role !== 'system')
+    .sort((a, b) => Number(a.id) - Number(b.id)).slice(-12);
   document.getElementById('chatLog').innerHTML = chat.map(l => `
     <div class="msg ${esc(l.role)}"><b>${esc(l.agent_name || l.role)}:</b> ${esc(l.content)}</div>
   `).join('');
