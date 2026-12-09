@@ -35,8 +35,8 @@ def _specialist_roster(conn, exclude_id: int, hall_id: Optional[int] = None) -> 
     sql = "SELECT id, name, role, provider, model FROM agents WHERE id != ?"
     params: list = [exclude_id]
     if hall_id is not None:
-        sql += " AND hall_id = ?"
-        params.append(hall_id)
+        sql += " AND " + db.MEMBER_SQL
+        params.extend([hall_id, hall_id])
     rows = conn.execute(sql + " ORDER BY id", params).fetchall()
     return [dict(r) for r in rows]
 
@@ -56,7 +56,7 @@ RANK_ORDER = {
 def _hall_lead_id(conn, hall_id: int) -> Optional[int]:
     """The voice that answers in a hall: its designated lead, else its leader, else its senior officer."""
     rows = [dict(r) for r in conn.execute(
-        "SELECT id, rank, is_leader FROM agents WHERE hall_id = ?", (hall_id,)
+        "SELECT id, rank, is_leader FROM agents WHERE " + db.MEMBER_SQL, (hall_id, hall_id)
     ).fetchall()]
     if not rows:
         return None
@@ -81,7 +81,7 @@ async def run_hall(
     with db.connect() as conn:
         hall = conn.execute("SELECT * FROM halls WHERE id = ?", (hall_id,)).fetchone()
         rows = [dict(r) for r in conn.execute(
-            "SELECT id, name, rank, is_leader FROM agents WHERE hall_id = ?", (hall_id,)
+            "SELECT id, name, rank, is_leader FROM agents WHERE " + db.MEMBER_SQL, (hall_id, hall_id)
         ).fetchall()]
         if not rows:
             raise ValueError(f"Hall {hall_id} has no agents")
