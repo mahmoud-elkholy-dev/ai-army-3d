@@ -47,6 +47,10 @@ class HallCreate(BaseModel):
     description: str = ""
 
 
+class HallMemberAdd(BaseModel):
+    agent_id: int
+
+
 class HallLeadUpdate(BaseModel):
     agent_id: Optional[int] = None  # None clears the hall's lead
 
