@@ -37,12 +37,24 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
 
+function officeToken() {
+  try { return localStorage.getItem('officeToken') || ''; } catch (e) { return ''; }
+}
+
+function showLock() {
+  const el = document.getElementById('lockScreen');
+  if (el) el.hidden = false;
+  const shell = document.querySelector('.app-shell');
+  if (shell) shell.style.display = 'none';
+}
+
 async function api(path, method = 'GET', body = null) {
   const res = await fetch(path, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'X-Office-Token': officeToken() },
     body: body ? JSON.stringify(body) : undefined
   });
+  if (res.status === 401) { showLock(); throw new Error('This office is locked'); }
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
@@ -671,6 +683,6 @@ async function loadAll() {
 }
 
 setupStageEvents();
-loadAll();
+if (officeToken()) loadAll(); else showLock();
 setInterval(() => { loadStats(); loadLogs(); }, 8000);
 setInterval(() => loadChannel(), 120000);
