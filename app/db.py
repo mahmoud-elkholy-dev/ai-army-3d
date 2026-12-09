@@ -1,6 +1,6 @@
 """SQLite single-database storage for the Unified Agent Office.
 
-One SQLite database (`office.db`) with WAL mode + FTS5 holds:
+One SQLite database (`office.db`) in DELETE journal mode + FTS5 holds:
 - agents (with single-leader invariant + quota relay fallback columns)
 - sessions
 - memory_items + memory_fts (unified shared + per-agent memory)
