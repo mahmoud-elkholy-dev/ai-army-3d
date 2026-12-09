@@ -5,6 +5,7 @@ let halls = [];
 let activeHallId = 'all';
 let channelData = null;
 let selectedAgentId = null;
+let selectedMode = 'lead'; // lead | hall | agent
 
 const I18N = {
   ar: {
@@ -397,28 +398,67 @@ function renderRoster() {
   const list = hallAgents();
   if (!list.length) { box.innerHTML = ''; return; }
   const hall = halls.find(h => String(h.id) === String(activeHallId));
-  const leadId = hall && hall.lead_agent_id ? Number(hall.lead_agent_id) : null;
+  const leadId = hall && (hall.lead_id || hall.lead_agent_id)
+    ? Number(hall.lead_id || hall.lead_agent_id) : null;
   const ids = list.map(a => Number(a.id));
-  if (!selectedAgentId || !ids.includes(Number(selectedAgentId))) {
-    selectedAgentId = (leadId && ids.includes(leadId)) ? leadId : ids[0];
+  const lead = list.find(a => Number(a.id) === leadId) || list[0];
+  const inHall = activeHallId !== 'all';
+  if (!inHall) selectedMode = 'auto';
+  else if (selectedMode === 'auto') selectedMode = 'lead';
+  if (selectedMode === 'agent' && (!selectedAgentId || !ids.includes(Number(selectedAgentId)))) {
+    selectedMode = 'lead';
   }
-  box.innerHTML = list.map(a => {
+  const opt = (mode, name, rank) =>
+    '<button class="agent-chip mode' + (selectedMode === mode ? ' on' : '') + '" onclick="pickMode(\'' + mode + '\')">' +
+    '<span class="ac-name">' + esc(name) + '</span>' +
+    '<span class="ac-rank">' + esc(rank || '') + '</span></button>';
+  const options = inHall
+    ? opt('lead', 'قائد القاعة', lead ? lead.name : '') +
+      opt('hall', 'كل اللي في القاعة', list.length + ' agents')
+    : '';
+  const chips = list.map(a => {
     const id = Number(a.id);
-    const on = id === Number(selectedAgentId);
+    const on = selectedMode === 'agent' && id === Number(selectedAgentId);
     const working = a.working ? ' working' : '';
     return '<button class="agent-chip' + (on ? ' on' : '') + working + '" onclick="pickAgent(' + id + ')">' +
       '<span class="ac-name">' + esc(a.name) + '</span>' +
       '<span class="ac-rank">' + esc(a.rank || '') + (a.is_leader ? ' ⭐' : '') + '</span></button>';
   }).join('');
+  box.innerHTML = inHall ? options + '<span class="roster-sep"></span>' + chips : chips;
   const lbl = document.getElementById('rosterLabel');
   if (lbl) {
-    const sel = list.find(a => Number(a.id) === Number(selectedAgentId));
-    lbl.textContent = 'مين يرد؟ · Who answers' + (sel ? ' — ' + sel.name : '');
+    let who = '';
+    if (!inHall) who = '';
+    else if (selectedMode === 'lead') who = ' — ' + (lead ? lead.name : '');
+    else if (selectedMode === 'hall') who = ' — ' + list.length + ' agents';
+    else {
+      const sel = list.find(a => Number(a.id) === Number(selectedAgentId));
+      who = sel ? ' — ' + sel.name : '';
+    }
+    lbl.textContent = 'مين يرد؟ · Who answers' + who;
+    const inp = document.getElementById('chatInput');
+    if (inp) {
+      if (selectedMode === 'hall') inp.placeholder = 'اكتب للقاعة كلها ...Message the whole hall';
+      else if (selectedMode === 'agent') {
+        const sel = list.find(a => Number(a.id) === Number(selectedAgentId));
+        inp.placeholder = 'اكتب لـ ' + (sel ? sel.name : '') + ' ...Message ' + (sel ? sel.name : '');
+      } else if (inHall) inp.placeholder = 'اكتب لقائد القاعة ...Message the hall lead';
+      else inp.placeholder = 'اكتب أمر للرئيس ...Message the leader';
+    }
+  }
+}
+
+function pickMode(mode) {
+  selectedMode = mode;
+  renderRoster();
+  if (mode === 'agent' && window.Army3D && window.Army3D.focusAgent && selectedAgentId) {
+    window.Army3D.focusAgent(selectedAgentId);
   }
 }
 
 function pickAgent(id) {
   selectedAgentId = Number(id);
+  selectedMode = 'agent';
   renderRoster();
   if (window.Army3D && window.Army3D.focusAgent) window.Army3D.focusAgent(selectedAgentId);
 }
@@ -433,13 +473,22 @@ async function sendChat() {
   box.innerHTML += `<div class="msg user"><b>You:</b> ${esc(message)}</div>`;
   const hallId = activeHallId === 'all' ? null : Number(activeHallId);
   const body = { message, verify, hall_id: hallId };
-  if (selectedAgentId) body.agent_id = Number(selectedAgentId);
+  if (selectedMode === 'hall' && hallId) body.mode = 'hall';
+  else if (selectedMode === 'agent' && selectedAgentId) body.agent_id = Number(selectedAgentId);
   const r = await api('/api/chat', 'POST', body);
-  // One bubble per speaker, in order: the leader first, then each handoff agent.
-  const turns = [{ id: r.agent.id, name: r.agent.name, meta: `${r.provider}/${r.model}`, text: r.reply }];
-  (r.handoffs || []).forEach(h => {
-    if (h.reply) turns.push({ id: h.agent_id, name: h.agent, meta: 'handoff', text: h.reply });
-  });
+  // One bubble per speaker, in order.
+  const turns = [];
+  if (r.hall_replies && r.hall_replies.length) {
+    r.hall_replies.forEach(h => turns.push({
+      id: h.agent_id, name: h.agent,
+      meta: h.provider ? `${h.provider}/${h.model}` : '', text: h.reply
+    }));
+  } else {
+    turns.push({ id: r.agent.id, name: r.agent.name, meta: `${r.provider}/${r.model}`, text: r.reply });
+    (r.handoffs || []).forEach(h => {
+      if (h.reply) turns.push({ id: h.agent_id, name: h.agent, meta: 'handoff', text: h.reply });
+    });
+  }
   if (r.verification) turns.push({ id: null, name: 'Review by ' + r.verification.reviewer, meta: 'cross-check', text: r.verification.notes });
   turns.forEach(t => {
     box.innerHTML += `<div class="msg assistant"><b>${esc(t.name)}${t.meta ? ' (' + esc(t.meta) + ')' : ''}:</b> ${esc(t.text)}</div>`;
