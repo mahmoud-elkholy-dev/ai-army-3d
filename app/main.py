@@ -429,18 +429,10 @@ def list_halls():
             "FROM halls h ORDER BY h.id"
         ).fetchall()]
         for r in rows:
-            lead = None
-            if r.get("lead_agent_id"):
-                lead = conn.execute(
-                    "SELECT id, name FROM agents WHERE id=?", (r["lead_agent_id"],)
-                ).fetchone()
-            if not lead:
-                inside = [dict(a) for a in conn.execute(
-                    "SELECT id, name, rank FROM agents WHERE hall_id=?", (r["id"],)
-                ).fetchall()]
-                inside.sort(key=lambda a: (
-                    orchestrator.RANK_ORDER.get((a.get("rank") or "").strip().lower(), 9), a["id"]))
-                lead = inside[0] if inside else None
+            # Same rule the hall chat uses: the designated lead if he is in this hall,
+            # otherwise the highest-ranked agent in this hall, never one from another hall.
+            lid = orchestrator._hall_lead_id(conn, r["id"])
+            lead = conn.execute("SELECT id, name FROM agents WHERE id=?", (lid,)).fetchone() if lid else None
             r["lead_id"] = lead["id"] if lead else None
             r["lead_name"] = lead["name"] if lead else None
     return rows
