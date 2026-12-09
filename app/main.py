@@ -5,6 +5,7 @@ Quota Relay, Approvals, Attention Board (Kanban), and Live Dashboard.
 """
 import base64
 import hmac
+import secrets
 import os
 import re
 import tempfile
@@ -51,11 +52,45 @@ STATIC_DIR = BASE_DIR / "static"
 app = FastAPI(title="AI ARMY — Military Command Base", version="3.0.0")
 
 
+AGENT_READ = ("/api/tasks", "/api/agents", "/api/halls", "/api/logs", "/api/memory",
+              "/api/channel", "/api/youtube/status", "/api/youtube/channel", "/api/youtube/analytics",
+              "/api/commander", "/api/providers", "/api/health")
+
+
+def agent_scope_allows(method: str, path: str) -> bool:
+    """What an agent credential may do: read the office, create/assign/update tasks, write logs.
+
+    Deliberately narrow: no exports, no deletes, no agent or hall management, no
+    telegram/connection settings, no approvals.
+    """
+    if path.startswith("/api/db/") or path.startswith("/api/agents/"):
+        return False
+    if method in ("GET", "HEAD"):
+        return path in AGENT_READ
+    if method == "POST":
+        return path in ("/api/tasks", "/api/logs")
+    if method == "PATCH":
+        return path.startswith("/api/tasks/")
+    return False
+
+
 @app.middleware("http")
 async def office_gate(request: Request, call_next):
-    """One token for the whole office. Everything under /api is private except health."""
+    """Owner token for the whole office, plus a narrow agent credential. Everything under /api is private except health."""
     path = request.url.path
     if path.startswith("/api/") and path != "/api/health":
+        agent_token = (request.headers.get("x-agent-token") or "").strip()
+        if agent_token:
+            with db.connect() as conn:
+                agent_id = db.agent_by_token(conn, agent_token)
+            if agent_id is None:
+                return JSONResponse({"detail": "Bad agent token"}, status_code=401)
+            if not agent_scope_allows(request.method, path):
+                return JSONResponse({"detail": "This agent credential is not allowed on this route"}, status_code=403)
+            request.state.agent_id = agent_id
+            response = await call_next(request)
+            backup.maybe_backup()
+            return response
         expected = youtube.admin_token()
         given = (request.headers.get("x-office-token") or request.headers.get("x-admin-token") or "").strip()
         if not expected:
@@ -128,6 +163,17 @@ def db_stats():
 @app.get("/api/db/export")
 def db_export():
     return db.export_db_snapshot()
+
+
+@app.post("/api/agents/{agent_id}/credential")
+def issue_agent_credential(agent_id: int):
+    """Issue (or rotate) an agent's own scoped credential. Owner token only."""
+    with db.connect() as conn:
+        if not conn.execute("SELECT id FROM agents WHERE id=?", (agent_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Agent not found")
+        token = "agt_" + secrets.token_urlsafe(32)
+        conn.execute("UPDATE agents SET office_token=? WHERE id=?", (token, agent_id))
+    return {"agent_id": agent_id, "office_token": token}
 
 
 # ---- Agents ----
