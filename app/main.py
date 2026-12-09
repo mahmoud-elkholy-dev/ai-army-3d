@@ -40,6 +40,7 @@ from app.models import (
     MemoryUpdate,
     TaskCreate,
     TaskStatus,
+    TaskEdit,
     TelegramAccountCreate,
     TelegramBotCreate,
     ToolConnectionCreate,
@@ -343,11 +344,15 @@ def create_task(payload: TaskCreate):
 
 
 @app.patch("/api/tasks/{task_id}")
-def update_task(task_id: int, payload: TaskStatus):
+def update_task(task_id: int, payload: TaskEdit):
+    fields = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if not fields:
+        raise HTTPException(status_code=400, detail="Nothing to update")
     with db.connect() as conn:
         if not conn.execute("SELECT id FROM tasks WHERE id=?", (task_id,)).fetchone():
             raise HTTPException(status_code=404, detail="Task not found")
-        conn.execute("UPDATE tasks SET status=? WHERE id=?", (payload.status, task_id))
+        sets = ", ".join(f"{k}=?" for k in fields)
+        conn.execute(f"UPDATE tasks SET {sets} WHERE id=?", (*fields.values(), task_id))
         row = conn.execute(
             "SELECT t.*, a.name AS assignee_name FROM tasks t "
             "LEFT JOIN agents a ON a.id = t.assignee_agent_id WHERE t.id=?",
