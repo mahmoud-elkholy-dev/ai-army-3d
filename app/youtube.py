@@ -458,6 +458,30 @@ def video_row(video_id: str) -> dict:
     }
 
 
+def set_thumbnail(video_id: str, image_path: str, mime: str = "image/jpeg") -> dict:
+    """Set a custom thumbnail from an image file (JPEG or PNG, under 2 MB)."""
+    path = Path(image_path)
+    if not path.is_file():
+        raise YouTubeError(f"Image file not found: {image_path}")
+    with httpx.Client(timeout=120) as client:
+        with path.open("rb") as handle:
+            res = client.post(
+                f"{UPLOAD_API}/thumbnails/set",
+                params={"videoId": video_id},
+                headers=_headers(),
+                files={"file": (path.name, handle, mime)},
+            )
+    if res.status_code not in (200, 201):
+        raise YouTubeError(f"Thumbnail set failed ({res.status_code}): {_brief(res)}")
+    items = res.json().get("items") or []
+    thumb = items[0] if items else {}
+    return {
+        "video_id": video_id,
+        "thumbnail": (thumb.get("high") or thumb.get("default") or {}),
+        "sizes": sorted((thumb or {}).keys()),
+    }
+
+
 def schedule_video(video_id: str, publish_at: str) -> dict:
     """Set publishAt on an already uploaded private video."""
     # A status update replaces the whole status resource, so send every field we
