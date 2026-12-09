@@ -224,6 +224,18 @@ def init_db() -> None:
             conn.execute("UPDATE agents SET hall_id = 4 WHERE hall_id IS NULL AND name = 'Writer'")
             conn.execute("UPDATE agents SET hall_id = 3 WHERE hall_id IS NULL")
 
+        # An agent can belong to several halls. agents.hall_id stays the primary hall (rank, default).
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS hall_members ("
+            "agent_id INTEGER NOT NULL REFERENCES agents(id) ON DELETE CASCADE, "
+            "hall_id INTEGER NOT NULL REFERENCES halls(id) ON DELETE CASCADE, "
+            "PRIMARY KEY (agent_id, hall_id))"
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO hall_members (agent_id, hall_id) "
+            "SELECT id, hall_id FROM agents WHERE hall_id IS NOT NULL"
+        )
+
         # FTS5 full-text index for Unified Memory
         try:
             conn.executescript(
@@ -286,6 +298,27 @@ def init_db() -> None:
             conn.execute(
                 "INSERT INTO logs (channel, role, content) VALUES ('dashboard','system','Office created with a demo leader, two specialists, and Unified Memory. Add your own API keys to go live.')"
             )
+
+
+# SQL for "agents that belong to hall ?": primary hall or a membership row. Pass the hall id twice.
+MEMBER_SQL = "(hall_id = ? OR id IN (SELECT agent_id FROM hall_members WHERE hall_id = ?))"
+
+
+def in_hall(conn, agent_id: int, hall_id: int) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM agents WHERE id = ? AND " + MEMBER_SQL, (agent_id, hall_id, hall_id)
+    ).fetchone()
+    return row is not None
+
+
+def hall_ids_by_agent(conn) -> dict:
+    out: dict = {}
+    for r in conn.execute("SELECT id, hall_id FROM agents").fetchall():
+        out[r["id"]] = [r["hall_id"]] if r["hall_id"] is not None else []
+    for r in conn.execute("SELECT agent_id, hall_id FROM hall_members ORDER BY hall_id").fetchall():
+        if r["agent_id"] in out and r["hall_id"] not in out[r["agent_id"]]:
+            out[r["agent_id"]].append(r["hall_id"])
+    return out
 
 
 def row_to_dict(row):
