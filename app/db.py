@@ -23,7 +23,9 @@ _lock = threading.Lock()
 def connect() -> sqlite3.Connection:
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode = WAL")
+    # Not WAL: the site and the console run on different hosts over a network disk,
+    # and WAL shared memory is not safe there (it zeroed the file header twice on Dec 9).
+    conn.execute("PRAGMA journal_mode = DELETE")
     conn.execute("PRAGMA busy_timeout = 5000")
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
