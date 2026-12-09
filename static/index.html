@@ -4,10 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AI ARMY 3D — القاعدة العسكرية للذكاء الاصطناعي</title>
+  <script>
+    (function () {
+      try {
+        var k = new URLSearchParams(location.search).get('k');
+        if (k) {
+          localStorage.setItem('officeToken', k);
+          history.replaceState(null, '', location.pathname + location.hash);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
+<div id="lockScreen" hidden>
+  <div class="lock-card">
+    <div class="lock-icon">🔒</div>
+    <h1>المكتب مقفول</h1>
+    <p>افتح اللينك اللي اتبعتلك، وبعد كده الصفحة دي هتفتح لوحدها.</p>
+    <p class="lock-en">This office is locked. Open the link you were sent and this page will open by itself.</p>
+  </div>
+</div>
 <div class="app-shell">
   <aside class="sidebar">
     <div class="brand">
