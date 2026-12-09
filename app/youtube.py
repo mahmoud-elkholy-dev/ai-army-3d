@@ -85,7 +85,6 @@ def admin_token() -> str:
     """One admin token for the office's write actions (uploads, deletes)."""
     return (
         os.environ.get("OFFICE_ADMIN_TOKEN")
-        or os.environ.get("CHANNEL_INGEST_TOKEN")
         or load().get("admin_token")
         or ""
     ).strip()
