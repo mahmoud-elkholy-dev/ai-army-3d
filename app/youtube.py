@@ -360,7 +360,11 @@ def upload_video(
     if default_language:
         snippet["defaultLanguage"] = default_language
         snippet["defaultAudioLanguage"] = default_language
-    status = {"privacyStatus": privacy, "selfDeclaredMadeForKids": bool(made_for_kids)}
+    status = {
+        "privacyStatus": privacy,
+        "selfDeclaredMadeForKids": bool(made_for_kids),
+        "embeddable": True,
+    }
     if publish_at:
         # A scheduled publish has to sit behind a private video.
         status["privacyStatus"] = "private"
@@ -456,7 +460,18 @@ def video_row(video_id: str) -> dict:
 
 def schedule_video(video_id: str, publish_at: str) -> dict:
     """Set publishAt on an already uploaded private video."""
-    body = {"id": video_id, "status": {"privacyStatus": "private", "publishAt": publish_at}}
+    # A status update replaces the whole status resource, so send every field we
+    # mean to keep: without embeddable here a scheduled video silently becomes
+    # non-embeddable.
+    body = {
+        "id": video_id,
+        "status": {
+            "privacyStatus": "private",
+            "publishAt": publish_at,
+            "embeddable": True,
+            "selfDeclaredMadeForKids": False,
+        },
+    }
     with httpx.Client(timeout=30) as client:
         res = client.put(
             f"{DATA_API}/videos",
