@@ -137,6 +137,14 @@ async def run_turn(
         custom_base_url=os.getenv("CUSTOM_BASE_URL", ""),
     )
     reply_text = result["content"]
+
+    # Persist the leader's own reply before any handoff reply runs, so the chat reads leader first.
+    with db.connect() as conn:
+        conn.execute(
+            "INSERT INTO logs (agent_id, session_id, channel, role, content) VALUES (?,?,?,?,?)",
+            (agent["id"], session_id, channel, "assistant", _strip_directives(reply_text)),
+        )
+
     total_tokens = result.get("tokens", 0)
     cost_usd = result.get("cost_usd", estimate_cost_usd(result["provider"], result["model"], total_tokens))
 
@@ -188,13 +196,6 @@ async def run_turn(
 
     # 4b. Strip machine directives so the visible reply is only what the agent said
     reply_text = _strip_directives(reply_text)
-
-    # 4c. Persist the leader's own reply before any handoff reply, so the chat reads leader first
-    with db.connect() as conn:
-        conn.execute(
-            "INSERT INTO logs (agent_id, session_id, channel, role, content) VALUES (?,?,?,?,?)",
-            (agent["id"], session_id, channel, "assistant", reply_text),
-        )
 
     # 5. Optional Cross-Model Peer Verification
     verification = None
