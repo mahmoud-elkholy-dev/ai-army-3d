@@ -20,6 +20,7 @@ from app import db, youtube
 
 CHANNEL_ID = os.getenv("YT_CHANNEL_ID", "UCKjtPjHD2577lhRNO5DkV5A")
 CACHE_SECONDS = int(os.getenv("YT_CACHE_SECONDS", "300"))
+STALE_RETRY_SECONDS = int(os.getenv('YT_STALE_RETRY_SECONDS', '30'))
 SNAPSHOT_MIN_GAP_MINUTES = int(os.getenv("YT_SNAPSHOT_GAP_MINUTES", "20"))
 ANALYTICS_DAYS = int(os.getenv("YT_ANALYTICS_DAYS", "28"))
 
@@ -144,9 +145,23 @@ def _stored_payload(reason=None):
     }
 
 
+def _reading_unusable(live):
+    values = [live.get('subscribers'), live.get('views'), live.get('videos')]
+    if any(v is None for v in values):
+        return True
+    try:
+        return all(int(v) == 0 for v in values)
+    except (TypeError, ValueError):
+        return True
+
+
 def build_payload():
     info = youtube.channel_info()
     live = {k: info.get(k) for k in ("subscribers", "views", "videos")}
+    if _reading_unusable(live):
+        stored = _stored_payload('empty reading from channel_info: ' + repr(live))
+        if (stored.get('live') or {}).get('views') is not None:
+            return stored
     db.record_channel_snapshot(live.get("subscribers"), live.get("views"), live.get("videos"),
                                min_gap_minutes=SNAPSHOT_MIN_GAP_MINUTES)
     history = db.channel_history(hours=24 * 7)
