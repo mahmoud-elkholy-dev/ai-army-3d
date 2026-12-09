@@ -42,6 +42,7 @@ def _specialist_roster(conn, exclude_id: int, hall_id: Optional[int] = None) -> 
 
 
 RANK_ORDER = {
+    "field marshal": -1,
     "general": 0,
     "colonel": 1,
     "major": 2,
