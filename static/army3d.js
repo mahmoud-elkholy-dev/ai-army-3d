@@ -39,7 +39,7 @@
   const SCREEN_COLORS = [0x22d3ee, 0xe879f9, 0x4ade80, 0xfacc15, 0x38bdf8, 0xa78bfa, 0xfb7185];
 
   const RANK_STRIPES = {
-    general: 4, colonel: 3, major: 2, captain: 1, lieutenant: 1, sergeant: 0, soldier: 0
+    'field marshal': 5, general: 4, colonel: 3, major: 2, captain: 1, lieutenant: 1, sergeant: 0, soldier: 0
   };
 
   // ---------------------------------------------------------- helpers ----
