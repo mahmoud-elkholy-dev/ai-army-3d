@@ -375,7 +375,18 @@ async def chat(payload: ChatRequest):
             raise HTTPException(status_code=404, detail="Agent not found")
         if row["hall_id"] != payload.hall_id:
             raise HTTPException(status_code=400, detail="That agent is not in this hall")
+    if payload.mode == "hall" and payload.hall_id is None:
+        raise HTTPException(status_code=400, detail="Whole-hall mode needs a hall_id")
     try:
+        if payload.mode == "hall":
+            res = await orchestrator.run_hall(
+                message=payload.message,
+                hall_id=payload.hall_id,
+                channel=payload.channel,
+                session_id=payload.session_id,
+            )
+            res["salute_agents"] = [r["agent_id"] for r in res.get("hall_replies", [])]
+            return res
         res = await orchestrator.run_turn(
             message=payload.message,
             agent_id=payload.agent_id,
@@ -411,11 +422,26 @@ def channel_stats(refresh: bool = False):
 @app.get("/api/halls")
 def list_halls():
     with db.connect() as conn:
-        rows = conn.execute(
+        rows = [dict(r) for r in conn.execute(
             "SELECT h.*, (SELECT COUNT(*) FROM agents a WHERE a.hall_id = h.id) AS soldier_count "
             "FROM halls h ORDER BY h.id"
-        ).fetchall()
-    return [dict(r) for r in rows]
+        ).fetchall()]
+        for r in rows:
+            lead = None
+            if r.get("lead_agent_id"):
+                lead = conn.execute(
+                    "SELECT id, name FROM agents WHERE id=?", (r["lead_agent_id"],)
+                ).fetchone()
+            if not lead:
+                inside = [dict(a) for a in conn.execute(
+                    "SELECT id, name, rank FROM agents WHERE hall_id=?", (r["id"],)
+                ).fetchall()]
+                inside.sort(key=lambda a: (
+                    orchestrator.RANK_ORDER.get((a.get("rank") or "").strip().lower(), 9), a["id"]))
+                lead = inside[0] if inside else None
+            r["lead_id"] = lead["id"] if lead else None
+            r["lead_name"] = lead["name"] if lead else None
+    return rows
 
 
 @app.post("/api/halls/{hall_id}/lead")
