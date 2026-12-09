@@ -21,7 +21,7 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import channel, db, memory, orchestrator, telegram_hub, youtube
+from app import backup, channel, db, memory, orchestrator, telegram_hub, youtube
 from app.llm import SUPPORTED_PROVIDERS
 from app.models import (
     AgentCreate,
@@ -61,7 +61,9 @@ async def office_gate(request: Request, call_next):
             return JSONResponse({"detail": "Office token is not set on this server"}, status_code=503)
         if not hmac.compare_digest(given, expected):
             return JSONResponse({"detail": "Bad or missing X-Office-Token"}, status_code=401)
-    return await call_next(request)
+    response = await call_next(request)
+    backup.maybe_backup()
+    return response
 db.init_db()
 UPLOADS_DIR = STATIC_DIR / "uploads"
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
