@@ -423,18 +423,26 @@ async function sendChat() {
   const body = { message, verify, hall_id: hallId };
   if (selectedAgentId) body.agent_id = Number(selectedAgentId);
   const r = await api('/api/chat', 'POST', body);
+  // One bubble per speaker, in order: the leader first, then each handoff agent.
+  const turns = [{ id: r.agent.id, name: r.agent.name, meta: `${r.provider}/${r.model}`, text: r.reply }];
+  (r.handoffs || []).forEach(h => {
+    if (h.reply) turns.push({ id: h.agent_id, name: h.agent, meta: 'handoff', text: h.reply });
+  });
+  if (r.verification) turns.push({ id: null, name: 'Review by ' + r.verification.reviewer, meta: 'cross-check', text: r.verification.notes });
+  turns.forEach(t => {
+    box.innerHTML += `<div class="msg assistant"><b>${esc(t.name)}${t.meta ? ' (' + esc(t.meta) + ')' : ''}:</b> ${esc(t.text)}</div>`;
+  });
+  if (r.failover_used) box.innerHTML += `<div class="msg system">⚠️ Quota Relay used (${esc(r.provider)}/${esc(r.model)})</div>`;
+  box.scrollTop = box.scrollHeight;
   if (window.Army3D) {
-    window.Army3D.speak(r.agent.id, r.reply);
+    const speakers = turns.filter(t => t.id);
+    speakers.forEach((t, i) => setTimeout(() => {
+      if (window.Army3D) window.Army3D.speak(t.id, t.text);
+    }, i * 4200));
     const links = (r.handoffs || []).filter(h => h.agent_id)
       .map(h => [h.from_id || r.agent.id, h.agent_id]);
     if (links.length) window.Army3D.setPairs(links);
   }
-  let extra = '';
-  if (r.failover_used) extra += `\n⚠️ Quota Relay used (${r.provider}/${r.model})`;
-  if (r.handoffs && r.handoffs.length) extra += r.handoffs.map(h => `\n↪️ [${h.agent}]: ${h.reply}`).join('');
-  if (r.verification) extra += `\n🔍 [Review by ${r.verification.reviewer}]: ${r.verification.notes}`;
-  box.innerHTML += `<div class="msg assistant"><b>${esc(r.agent.name)} (${esc(r.provider)}/${esc(r.model)}):</b> ${esc(r.reply + extra)}</div>`;
-  box.scrollTop = box.scrollHeight;
   loadAll();
 }
 
