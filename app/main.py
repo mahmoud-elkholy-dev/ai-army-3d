@@ -854,6 +854,28 @@ def youtube_video_schedule(video_id: str, request: Request, publish_at: str = ""
         raise HTTPException(status_code=409, detail=str(e))
 
 
+@app.post("/api/youtube/video/{video_id}/thumbnail")
+async def youtube_set_thumbnail(video_id: str, request: Request):
+    """Set a custom thumbnail: the raw image bytes are the request body."""
+    _require_admin(request)
+    tmp = Path(tempfile.gettempdir()) / f"yt-thumb-{int(time.time() * 1000)}.jpg"
+    size = 0
+    try:
+        with tmp.open("wb") as out:
+            async for chunk in request.stream():
+                out.write(chunk)
+                size += len(chunk)
+        if not size:
+            raise HTTPException(status_code=400, detail="Empty body: send the image bytes as the request body")
+        if size > 2 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Thumbnail must be under 2 MB")
+        return youtube.set_thumbnail(video_id, str(tmp))
+    except youtube.YouTubeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 @app.delete("/api/youtube/video/{video_id}")
 def youtube_delete(video_id: str, request: Request):
     _require_admin(request)
