@@ -190,7 +190,7 @@ async function loadAgents() {
     console.warn('tasks for the 3D room', e);
   }
   const leader = agents.find(a => a.is_leader);
-  document.getElementById('topLeader').textContent = leader ? `⭐ ${leader.rank || 'General'} ${leader.name}` : '⭐ —';
+  document.getElementById('topLeader').textContent = leader ? '⭐ ' + (leader.rank ? leader.rank + ' ' : '') + leader.name : '⭐ —';
   const sub = document.getElementById('officeSubtitle');
   if (sub) sub.textContent = `${agents.length} soldiers on duty`;
 
